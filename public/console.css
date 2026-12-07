@@ -1,0 +1,279 @@
+:root {
+  color-scheme: light;
+  font:
+    15px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  color: #182e2f;
+  background: #f6f7f4;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+header {
+  height: 66px;
+  background: #142729;
+  color: #c8dbd8;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 max(5vw, 20px);
+  font-size: 14px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 21px;
+  letter-spacing: -0.06em;
+  font-weight: 670;
+  color: #fff;
+}
+.mark {
+  font-size: 27px;
+  color: #92e7c0;
+}
+.divider,
+.crumb span:first-child {
+  opacity: 0.4;
+}
+.connect {
+  margin-left: auto;
+  background: #223b3c;
+  color: white;
+  border-color: #48615e;
+}
+main {
+  max-width: 1260px;
+  margin: auto;
+  padding: 32px max(4vw, 18px) 64px;
+}
+.crumb,
+.heading span,
+.title p,
+.metrics span,
+.inspect label,
+.work label,
+.inspect small {
+  color: #536a68;
+  font-size: 13px;
+}
+.crumb {
+  display: flex;
+  gap: 12px;
+}
+.title,
+.heading,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+h1 {
+  font-size: clamp(30px, 4.3vw, 56px);
+  line-height: 1.1;
+  letter-spacing: -0.07em;
+  margin: 20px 0 4px;
+}
+h2 {
+  font-size: 19px;
+  letter-spacing: -0.045em;
+  margin: 0;
+}
+.title p {
+  margin: 4px 0 20px;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #c4d1cc;
+  background: white;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+button {
+  cursor: pointer;
+  font-weight: 550;
+}
+button:hover {
+  border-color: #397467;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #429878;
+  outline-offset: 2px;
+}
+.primary {
+  background: #155a4d;
+  border-color: #155a4d;
+  color: white;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: white;
+  border: 1px solid #d1dcd6;
+  border-radius: 10px;
+  margin: 10px 0 16px;
+}
+.metrics div {
+  padding: 16px 22px;
+  display: flex;
+  flex-direction: column;
+}
+.metrics div + div {
+  border-left: 1px solid #d1dcd6;
+}
+.metrics strong {
+  font-size: 28px;
+  letter-spacing: -0.06em;
+}
+.panels {
+  display: grid;
+  grid-template-columns: 1.8fr 1fr;
+  gap: 16px;
+}
+.map,
+.inspect,
+.work {
+  border: 1px solid #d1dcd6;
+  background: #fff;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.heading {
+  padding: 15px 20px;
+  border-bottom: 1px solid #dee5e1;
+}
+.map {
+  background: #152d30;
+  color: #deeee7;
+}
+.map .heading {
+  border-color: #385054;
+}
+.map .heading span,
+#legend {
+  color: #abc7c4;
+}
+.map canvas {
+  display: block;
+  width: 100%;
+  height: 304px;
+}
+.map #legend {
+  padding: 10px 20px 15px;
+  font-size: 12px;
+}
+.inspect > label,
+.inspect > select,
+.inspect #details {
+  display: block;
+  margin: 12px 18px;
+}
+.inspect select {
+  width: calc(100% - 36px);
+}
+#details ul {
+  padding-left: 19px;
+  margin: 4px 0 12px;
+}
+#details {
+  max-height: 250px;
+  overflow: auto;
+}
+code,
+pre,
+textarea {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+.work {
+  margin-top: 16px;
+}
+.work form {
+  display: grid;
+  align-items: end;
+  grid-template-columns: 1fr 2fr auto;
+  gap: 16px;
+  padding: 16px 20px;
+}
+label {
+  display: grid;
+  gap: 5px;
+}
+textarea {
+  resize: vertical;
+}
+pre {
+  margin: 0;
+  border-top: 1px solid #e0e8e3;
+  background: #f9fbf8;
+  padding: 16px 20px;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+dialog {
+  border: 1px solid #aec7bf;
+  border-radius: 12px;
+  padding: 24px;
+  width: min(420px, 94vw);
+}
+dialog::backdrop {
+  background: #13272888;
+}
+dialog label {
+  margin: 12px 0;
+}
+.actions {
+  justify-content: flex-end;
+}
+#login-error {
+  color: #a42525;
+}
+.err {
+  color: #962d25;
+}
+@media (max-width: 720px) {
+  .panels,
+  .work form {
+    grid-template-columns: 1fr;
+  }
+  .metrics div {
+    padding: 10px;
+  }
+  .map canvas {
+    height: 265px;
+  }
+  header {
+    gap: 10px;
+  }
+  header > .divider,
+  header > .divider + span {
+    display: none;
+  }
+  .title {
+    align-items: end;
+  }
+  .heading {
+    padding: 14px;
+  }
+  .work form {
+    padding: 14px;
+  }
+}
+
+#hop-profile { margin-top: 1rem; overflow-wrap: anywhere; }
+#hop-profile h3, #hop-profile p { margin: .5rem 0; }
+#hop-list { padding-inline-start: 2rem; }

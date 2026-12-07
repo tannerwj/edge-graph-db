@@ -1,0 +1,62 @@
+{
+  "$schema": "./node_modules/@tjohnson/abacus/configs/abacus.schema.json",
+  "preset": "cloudflare-worker",
+  "check": {
+    "gates": [
+      "lint",
+      "abc",
+      "ratchet"
+    ]
+  },
+  "roots": [
+    "src",
+    "scripts",
+    "client"
+  ],
+  "tsc": {
+    "projects": [
+      "tsconfig.json"
+    ]
+  },
+  "exclude": [
+    "\\.d\\.ts$",
+    "\\.test\\.tsx?$"
+  ],
+  "abc": {
+    "budget": 60,
+    "allow": {}
+  },
+  "size": {
+    "budgets": [
+      {
+        "label": "SPA JS (all chunks, gzip)",
+        "dir": "dist/client/assets",
+        "match": "\\.js$",
+        "max": 286720
+      },
+      {
+        "label": "SPA largest JS chunk (gzip)",
+        "dir": "dist/client/assets",
+        "match": "\\.js$",
+        "max": 266240,
+        "mode": "largest"
+      },
+      {
+        "label": "SPA CSS (gzip)",
+        "dir": "dist/client/assets",
+        "match": "\\.css$",
+        "max": 20480
+      }
+    ],
+    "worker": {
+      "max": 409600
+    }
+  },
+  "ratchet": {
+    "file": "abacus.ratchet.json",
+    "metrics": {
+      "oxlintWarnings": true,
+      "abcMax": true
+    }
+  }
+}

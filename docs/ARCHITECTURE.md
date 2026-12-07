@@ -1,0 +1,15 @@
+# Architecture
+
+The HTTP and service-binding interfaces share one Worker entry point. The Worker authenticates the caller and routes each graph name to its own SQLite Durable Object. Vertices, directed edges, indexes, grants, revision metadata and replay receipts for that graph share a transaction boundary. A transaction can include both endpoints and their relationship. Results from one graph never require a cross-object commit.
+
+## Reads and writes
+
+The graph applies mutations in request order and publishes its in-memory counts after SQLite commits. Edge-only batches can prefetch endpoints while retaining ordered validation. Indexed edge ranges use peer ID and edge ID for deterministic keyset pagination, including parallel edges. A walk deduplicates destinations at each step. A vertex can reappear at another step. Path enumeration retains multiplicity and uses a revision-pinned cursor.
+
+Authorization precedes the small per-object first-page cache. Graph mutations invalidate it after commit. The public example uses a separate reserved object with a read-only interface. An object's cached state can disappear on eviction. SQLite holds the committed data.
+
+## Fixed-revision export
+
+One active export lease captures the opening revision. SQLite triggers save the pre-write entity values in the same transaction as changes. A rollback rolls back the captured changes too. The expiry alarm is armed before capture starts. Paging merges live and saved versions in ID order, handling ties at the page boundary. Cleanup clears captured rows safely even if a traversal has an open cursor.
+
+The client checkpoints pages on disk and publishes the completed archive after verifying its digest. Restore validates the input before writing, inserts vertices before edges, and can replay the last committed batch after an interrupted response. The final check reads the destination graph back. [Backup and recovery procedures](OPERATIONS.md)

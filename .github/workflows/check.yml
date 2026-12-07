@@ -1,0 +1,30 @@
+name: verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: node scripts/setup.mjs
+      - run: npm run typecheck
+      - run: npm run gates
+      - run: npm run secrets
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:local
+        env:
+          CHROME_CHANNEL: chromium
+      - run: npm run test:button
+        env:
+          CHROME_CHANNEL: chromium
+      - run: npm run build
+      - run: node research/release/faults.mjs
+      - run: node research/release/restore-boundary.mjs
+      - run: node research/release/restart.mjs

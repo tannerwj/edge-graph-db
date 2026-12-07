@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "edge-graph-db",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "build": { "command": "node scripts/prepare-assets.mjs" },
+  "assets": { "directory": "./dist/explorer", "binding": "ASSETS", "run_worker_first": true },
+  "secrets": { "required": ["OWNER_KEY", "GRANT_SIGNING_KEY"] },
+  "version_metadata": { "binding": "VERSION" },
+  "durable_objects": { "bindings": [{ "name": "GRAPHS", "class_name": "Graph" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Graph"] }],
+  "observability": { "enabled": true, "traces": { "enabled": true, "head_sampling_rate": 0.1 } }
+}

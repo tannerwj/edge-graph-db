@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "redacted placeholder values are not secrets"
+regexes = ["<redacted>"]
+
+paths = ['''^\.local/''', '''^\.dev\.vars$''']
