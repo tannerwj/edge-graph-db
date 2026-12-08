@@ -8,6 +8,12 @@ The graph applies mutations in request order and publishes its in-memory counts 
 
 Authorization precedes the small per-object first-page cache. Graph mutations invalidate it after commit. The public example uses a separate reserved object with a read-only interface. An object's cached state can disappear on eviction. SQLite holds the committed data.
 
+## MCP requests
+
+The optional MCP Worker binds one graph name to a database service binding. It checks each caller’s graph grant, then issues graph operations with that same credential. ID-only lookups read the ordered indexes. A relationship presence check probes the incoming or outgoing edge index for each requested vertex and distinguishes an absent vertex from one without a matching edge.
+
+Write previews execute the mutation logic inside a rolled-back SQLite transaction. The MCP Worker signs the graph, grant, operations, revision, expiry and request ID. Applying a preview verifies the signature and uses the database’s conditional transaction and replay receipt. The database remains the authority for authorization, ordering and durability. [MCP reference](MCP.md)
+
 ## Fixed-revision export
 
 One active export lease captures the opening revision. SQLite triggers save the pre-write entity values in the same transaction as changes. A rollback rolls back the captured changes too. The expiry alarm is armed before capture starts. Paging merges live and saved versions in ID order, handling ties at the page boundary. Cleanup clears captured rows safely even if a traversal has an open cursor.

@@ -21,6 +21,7 @@ export async function local() {
           bindings: {
             GRAPH: "inventory",
             GUIDE: "Production inventory",
+            MCP_WRITES: "1",
             PREVIEW_SECRET: randomUUID(),
           },
         },
@@ -31,7 +32,7 @@ export async function local() {
           compatibilityDate: "2026-12-07",
           compatibilityFlags: ["nodejs_compat"],
           serviceBindings: { DB: "database" },
-          bindings: { GRAPH: "inventory" },
+          bindings: { GRAPH: "inventory", MCP_WRITES: "0", PREVIEW_SECRET: randomUUID() },
         },
         {
           name: "database",

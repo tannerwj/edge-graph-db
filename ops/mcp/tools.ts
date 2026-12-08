@@ -7,6 +7,7 @@ export type Env = {
   GRAPH: string;
   GUIDE?: string;
   VERSION?: { id: string };
+  MCP_WRITES?: string;
   PREVIEW_SECRET?: string;
 };
 export type Call = (

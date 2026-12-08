@@ -16,7 +16,7 @@ function createServer(env: Env, call: Call, principal: string, writer: boolean) 
     },
   );
   registerReads(server, call);
-  if (writer && env.PREVIEW_SECRET && env.PREVIEW_SECRET.length >= 32)
+  if (writer && env.MCP_WRITES === "1" && env.PREVIEW_SECRET && env.PREVIEW_SECRET.length >= 32)
     registerWrites(server, call, env.GRAPH, principal, env.PREVIEW_SECRET);
   server.registerResource(
     "graph-guide",

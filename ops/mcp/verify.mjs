@@ -247,8 +247,18 @@ try {
   const stamp = (await raw(readKey)).headers.get("X-Edge-Graph-MCP-Version");
   if (process.env.MCP_VERIFY_STAGING) assert.ok(stamp);
   const writeKey = (await grant("write")).token;
-  if (env.readonlyFetch)
-    assert.equal((await (await connect(writeKey, env.readonlyFetch)).listTools()).tools.length, 12);
+  if (env.readonlyFetch) {
+    const readonly = await connect(writeKey, env.readonlyFetch);
+    const { tools } = await readonly.listTools();
+    assert.equal(tools.length, 12);
+    assert.ok(tools.every((entry) => entry.annotations.readOnlyHint));
+    const denied = await readonly.callTool({
+      name: "preview_transaction",
+      arguments: { operations: [{ op: "putVertex", id: "candidate" }] },
+    });
+    assert.equal(denied.isError, true);
+    assert.match(denied.content[0].text, /Tool preview_transaction not found/);
+  }
   const reader = await connect(readKey),
     writer = await connect(writeKey),
     other = await connect((await grant("write")).token);

@@ -32,6 +32,12 @@ npm run graph -- query inventory transact '{"requestId":"seed-1","ifRevision":0,
 npm run graph -- query inventory neighbors '{"id":"payments","direction":"in","type":"DEPENDS_ON"}'
 ```
 
-The incoming page contains the edge from `checkout` to `payments`. Repeating the same transaction with the same credential and request ID returns its original receipt. Applications can use **issueKey** to receive access to one graph. Save the token at issuance. Use **revokeKey** to end its access.
+The incoming page contains the edge from `checkout` to `payments`. Repeating the same transaction with the same credential and request ID returns its original receipt. Use the installation owner credential to call **issueKey** and give an application a read or write grant for this graph. Save the token at issuance. The owner can call **revokeKey** to end its access.
 
 For Worker-to-Worker calls, bind the database Worker as a service. Import `bindGraph` from the [typed client](../client/index.ts) and call `bindGraph(env.DB, "inventory", env.GRAPH_KEY)`. The graph authorization and operation contract also apply over RPC. [API reference](API.md)
+
+## Connect additional clients
+
+The button deploys the explorer and database API together. To connect an MCP client, deploy the optional Worker from the same checkout and bind it to the database Worker in your account. Set its graph name at deployment and give each client its own graph grant. Start with the read tools and enable reviewed writes when a client needs them. [MCP installation and client settings](MCP.md)
+
+To upgrade an existing installation, keep its Worker name, Durable Object namespace and signing secrets. Deploy the database first, then update each MCP Worker that uses it. Verify the served versions and check a known record through the same interface your application uses. [Upgrade and rollback](OPERATIONS.md#upgrade-and-roll-back)

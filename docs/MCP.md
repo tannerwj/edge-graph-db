@@ -1,6 +1,6 @@
 # Connect an MCP client to Edge Graph
 
-The optional MCP Worker exposes one graph at `/mcp` through Streamable HTTP. Each client presents its own graph-scoped credential. The Worker reaches the database through a Cloudflare service binding. Deploy the database and MCP Worker from the same checkout. The ID lookup, relationship presence and revision-pinned preview operations require database version 0.8.0-rc.2 or later.
+The optional MCP Worker exposes one graph at `/mcp` through Streamable HTTP. Each client presents its own graph-scoped credential. The Worker reaches the database through a Cloudflare service binding. Deploy the database and MCP Worker from the same checkout. Use the 0.8.0 database and MCP Worker together for ID-only lookup, relationship presence and revision-pinned previews.
 
 ## Deploy
 
@@ -45,12 +45,12 @@ Configure the MCP client with the URL `https://<mcp-worker-host>/mcp`, Streamabl
 | Task | Tools | Result |
 | --- | --- | --- |
 | Discover the graph | `graph_stats`, `list_vertices`, `list_edges`, `find_vertices`, `vertex_ids` | Counts, labeled records, typed property matches and ordered pages of records or IDs |
-| Inspect relationships | `neighbors`, `get_entities`, `relationship_presence` | Directed edge pages, optional peer records and revision-pinned batch lookups and directed relationship checks |
+| Inspect relationships | `neighbors`, `get_entities`, `relationship_presence` | Directed edge pages, optional peer records, batch lookups and checks for missing relationships |
 | Investigate impact | `walk`, `shortest_path`, `path_page` | Distinct endpoints, one shortest path, or paged evidence with every relationship ID |
 | Follow updates | `changes` | Commit-ordered event summaries since an exclusive revision |
 | Review and commit | `preview_transaction`, `apply_transaction` | Before/after records, an expiring signed handle, and an atomic commit receipt |
 
-The server lists both write tools only when the deployment enables writes and the caller holds a write grant. Grant administration and backups use the database API. A writer who can access that API directly retains the permissions of the underlying grant.
+Write tools require a deployment built with `MCP_WRITES=1`, a signing secret of at least 32 characters, and a caller with a write grant. Redeploy with `MCP_WRITES=0` to disable both tools even when the signing secret is still bound. Grant administration and backups use the database API. A writer who can access that API directly retains the permissions of the underlying grant.
 
 ### Investigate a dependency
 

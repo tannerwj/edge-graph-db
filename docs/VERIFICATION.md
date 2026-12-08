@@ -4,14 +4,17 @@ Run the project checks from the root on Node 24. The API and browser suites use 
 
 ```sh
 npm ci
+npm ci --prefix ops/mcp
 node scripts/setup.mjs
 npm run typecheck
 npm run gates
 npm run secrets
 npm run test:local
 npm run test:button
-npm run build
+npm run test:mcp
 ```
+
+The MCP suite builds both Workers and exercises graph-scoped reads, write previews, replay and the persona workload. It also checks that a write grant can only use read tools on a read-only MCP deployment with a retained signing secret.
 
 The browser driver uses installed Chrome by default. For bundled Chromium, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. The button test uses the root Wrangler configuration, generated assets, a real SQLite-backed object and a browser. The checkout deployment suite uses the project-pinned cf CLI.
 
@@ -19,7 +22,7 @@ The tests exercise public operations at the smallest boundary that can expose a 
 
 ## Hosted smoke test
 
-Set `GRAPH_URL` to the deployed HTTPS origin and provide `GRAPH_KEY_FILE` or `GRAPH_KEY`. Set `EXPECT_VERSION` to the uploaded Worker version ID. Run `npm run smoke` against a disposable staging installation. It creates a graph, writes two vertices and an edge, queries through a scoped grant, checks atomic rollback and revokes the grant. For a host protected by Cloudflare Access, supply `GRAPH_ACCESS_FILE` with the matching `domain` and a `token` object containing `client_id` and `client_secret`. [Private service-binding verification](SERVICE-BINDING-TEST.md)
+Set `GRAPH_URL` to the deployed HTTPS origin and provide `GRAPH_KEY_FILE` or `GRAPH_KEY`. Set `EXPECT_VERSION` to the uploaded Worker version ID. Run `npm run smoke` against a disposable staging installation. It compares the served package version with the checkout, checks readiness against the same deployment ID, creates a graph, writes two vertices and an edge, queries through a scoped grant, checks atomic rollback and revokes the grant. For a host protected by Cloudflare Access, supply `GRAPH_ACCESS_FILE` with the matching `domain` and a `token` object containing `client_id` and `client_secret`. [Private service-binding verification](SERVICE-BINDING-TEST.md)
 
 ## Persistence drills
 

@@ -1,9 +1,14 @@
+import manifest from "../package.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { base, call, request } from "./support.mjs";
 const health = await request(base + "/health");
 assert.equal(health.status, 200);
 const metadata = await health.json();
 assert.equal(metadata.ready, true);
+assert.equal(metadata.version, manifest.version);
+const ready = await request(base + "/ready");
+assert.equal(ready.status, 200);
+assert.deepEqual(await ready.json(), { ready: true, deployment: metadata.deployment });
 if (process.env.EXPECT_VERSION) assert.equal(metadata.deployment, process.env.EXPECT_VERSION);
 const graph = "smoke-" + crypto.randomUUID();
 const seed = await call(graph, "transact", {

@@ -1,3 +1,4 @@
+import { version } from "../package.json";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { authenticate, grantToken } from "./auth";
 import { Graph, failure } from "./graph";
@@ -92,7 +93,7 @@ export default class EdgeGraph extends WorkerEntrypoint<Env> {
   private health() {
     return Response.json({
       service: "edge-graph-db",
-      version: "0.8.0-rc.2",
+      version,
       deployment: this.env.VERSION?.id ?? "local",
       ready: Boolean(this.env.OWNER_KEY && this.env.OWNER_KEY.length >= 32),
     });

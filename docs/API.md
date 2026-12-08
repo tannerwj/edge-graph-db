@@ -58,7 +58,17 @@ Graph-local transactions use SQLite. Entity properties are replacement JSON obje
 
 List and find pages default to 50 with a maximum of 100. Send the returned `next` as `after` with the returned `revision` and the original query parameters. A newer revision yields 409. Cursors describe positions and are scoped by the authenticated graph and caller-supplied filters. The latest 4,096 graph revisions retain change summaries and request receipts. A retry outside retention is a new request unless an explicit revision precondition rejects it. Request bodies are limited to 256 KiB. Private JSON input has a maximum nesting depth of 32.
 
-The graph-level read role can read the entire graph. Use different graph IDs for independent trust boundaries. Browser credentials live in memory. Graphs are addressed by name and the draft provides no instance-wide catalog. Structured errors intentionally omit stored property values. Keep application secrets out of graph properties and query logs.
+The graph-level read role can read the entire graph. Use different graph IDs for independent trust boundaries. Browser credentials live in memory. Clients address each graph by its configured name. Structured errors intentionally omit stored property values. Keep application secrets out of graph properties and query logs.
+
+## Find IDs and check for missing relationships
+
+On the built-in example, `POST /example/vertexIds` with `{"label":"Service","property":"name","value":"Checkout"}` returns `["checkout"]` in `result.items`. Use the returned revision to check a group of vertices without fetching the entire neighborhood. For example, send the following to `POST /example/relationshipPresence`, adding the `revision` from your lookup when making a multi-call report.
+
+```json
+{"ids":["checkout","ledger","unknown"],"type":"DEPENDS_ON","direction":"out"}
+```
+
+The states in input order are `connected`, `unconnected` and `missing`. Parallel edges still count as connected. Use `neighbors` when you need their IDs or properties. Private graphs support the same operations under `/v1/graphs/{graph}/`.
 
 ## Fixed-revision backups
 
