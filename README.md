@@ -40,6 +40,12 @@ Each graph lives in one SQLite-backed Durable Object. This gives each graph a si
 
 [Installation](docs/INSTALL.md) · [API reference](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Operations and recovery](docs/OPERATIONS.md) · [Verification](docs/VERIFICATION.md)
 
+## Feedback and contributions
+
+[Report a bug or request an improvement](https://github.com/tannerwj/edge-graph-db/issues/new/choose) · [Ask a question or share feedback](https://github.com/tannerwj/edge-graph-db/discussions) · [Report a security vulnerability privately](https://github.com/tannerwj/edge-graph-db/security/advisories/new)
+
+Code and documentation contributions are welcome. [Contributor guide](docs/CONTRIBUTING.md) · [Security policy](docs/SECURITY.md)
+
 ## License
 
 [MIT](LICENSE) © 2026 Tanner Johnson.

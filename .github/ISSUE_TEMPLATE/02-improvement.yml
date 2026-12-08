@@ -1,0 +1,16 @@
+name: Feature or improvement
+description: Propose a change to graph operations, developer tools, or the explorer.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: What are you trying to do?
+      description: Describe a concrete task and where the current behavior gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a good result look like?
+      description: An example query, desired result, or current workaround is welcome.

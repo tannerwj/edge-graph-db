@@ -1,0 +1,24 @@
+name: Bug report
+description: Report incorrect behavior, a failed installation, or a performance regression.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This ticket is public. Use synthetic graph data and remove credentials from examples. [Report suspected security vulnerabilities privately](https://github.com/tannerwj/edge-graph-db/security/advisories/new).
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the operation or screen and any error code you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: A small graph and query, CLI command, or sequence of explorer actions helps. For a slowdown, include the workload and timings if available.
+  - type: input
+    id: environment
+    attributes:
+      label: Version and environment
+      placeholder: e.g. 0.7.0-rc.2, deployed with the Cloudflare button, HTTPS client

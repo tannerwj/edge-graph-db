@@ -1,0 +1,18 @@
+name: Documentation issue
+description: Flag an unclear instruction, outdated example, or missing explanation.
+labels: [documentation]
+body:
+  - type: input
+    id: location
+    attributes:
+      label: Which page or topic?
+      placeholder: e.g. the installation guide, or a missing example for incoming edges
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What should we clarify?
+      description: Tell us what you tried or what you expected to find.
+    validations:
+      required: true

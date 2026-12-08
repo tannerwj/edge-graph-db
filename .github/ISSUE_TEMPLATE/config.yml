@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/tannerwj/edge-graph-db/security/advisories/new
+    about: Share a suspected vulnerability directly with the maintainers.
+  - name: Ask a question
+    url: https://github.com/tannerwj/edge-graph-db/discussions/new?category=q-a
+    about: Get help installing Edge Graph, writing a query, or operating a deployment.
+  - name: Share feedback or an early idea
+    url: https://github.com/tannerwj/edge-graph-db/discussions/new?category=ideas
+    about: Tell us what worked, where you got stuck, or what you would change.
