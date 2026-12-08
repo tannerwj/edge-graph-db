@@ -39,3 +39,7 @@ Each graph lives in one SQLite-backed Durable Object. This gives each graph a si
 ## Documentation
 
 [Installation](docs/INSTALL.md) · [API reference](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Operations and recovery](docs/OPERATIONS.md) · [Verification](docs/VERIFICATION.md)
+
+## License
+
+[MIT](LICENSE) © 2026 Tanner Johnson.

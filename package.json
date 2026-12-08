@@ -1,6 +1,7 @@
 {
   "name": "edge-graph-db",
   "private": true,
+  "license": "MIT",
   "version": "0.7.0-rc.2",
   "type": "module",
   "scripts": {
