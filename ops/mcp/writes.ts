@@ -53,13 +53,28 @@ export function registerWrites(
     "preview_transaction",
     {
       description:
-        "Validate an ordered batch against the live graph in a rolled-back transaction. Compare before and after by ID. Review replacements and removals before applying. The handle lasts 10 minutes.",
-      inputSchema: z.strictObject({ operations }),
+        "Validate an ordered batch against the live graph in a rolled-back transaction. Compare before and after by ID. For edits based on a read, pass that read’s revision as ifRevision. Review replacements and removals before applying. The handle lasts 10 minutes.",
+      inputSchema: z.strictObject({
+        operations,
+        ifRevision: z.number().int().nonnegative().optional(),
+      }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ operations: ops }) => {
-      const answer = await call("preview", { operations: ops });
+    async ({ operations: ops, ifRevision }) => {
+      const answer = await call("preview", {
+        operations: ops,
+        ...(ifRevision === undefined ? {} : { ifRevision }),
+      });
       if (!answer.ok) return reply(answer, true);
+      if (ifRevision !== undefined && answer.result.revision !== ifRevision)
+        return reply(
+          {
+            ok: false,
+            status: 409,
+            error: { code: "conflict", message: "Read the records again before previewing." },
+          },
+          true,
+        );
       const plan = {
         revision: Number(answer.result.revision),
         requestId: crypto.randomUUID(),

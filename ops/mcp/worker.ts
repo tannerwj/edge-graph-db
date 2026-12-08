@@ -6,7 +6,7 @@ import metadata from "./package.json";
 
 const guideUri = "edgegraph://graph/guide";
 const workflow =
-  "Read the graph guide for labels and directions. Resolve the starting vertex. Walk to affected services first. Enumerate evidence with path_page until next is null, even after an empty page. Check ownership separately so services with missing owners remain in the report. Pin hydration to the evidence revision. Restart after a revision conflict. Report distinct services, missing owners, evidence edge IDs, revision and whether enumeration finished.";
+  "Read the graph guide to resolve the start, relationship types and directions. For a complete impact report with evidence, start with path_page at limit 96. Follow next at the same revision until null, including after empty pages. Keep evidence edge IDs and deduplicate affected service IDs. Check OWNED_BY or the documented owner relationship with relationship_presence in groups of 64 at that revision. Use neighbors when owner identities are requested. Distinguish missing vertices from unassigned services. Restart on conflict. Report the revision, evidence, distinct services, missing owners and whether the enumeration finished.";
 function createServer(env: Env, call: Call, principal: string, writer: boolean) {
   const server = new McpServer(
     { name: "edge-graph", version: metadata.version },

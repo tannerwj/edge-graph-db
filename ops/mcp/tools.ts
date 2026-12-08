@@ -21,6 +21,7 @@ const kind = z.enum(["vertex", "edge"]).default("vertex");
 const step = { type: id, direction: z.enum(["in", "out"]).default("out") };
 const steps = z.array(z.strictObject(step)).min(1).max(6);
 const budget = z.number().int().min(1).max(4000).default(500);
+const scalar = z.union([z.string().max(4096), z.number(), z.boolean(), z.null()]);
 const position = z.strictObject({ vertex: id, edge: id });
 const cursor = z.strictObject({
   query: z.string().max(1600),
@@ -63,7 +64,30 @@ export function registerReads(server: McpServer, call: Call) {
       ...page,
       label: id.optional(),
       property: z.string().min(1).max(128),
-      value: z.union([z.string().max(4096), z.number(), z.boolean(), z.null()]),
+      value: scalar,
+    },
+  );
+  read(
+    "vertex_ids",
+    "vertexIds",
+    "List only vertex IDs in stable order. Optionally filter by label and/or exact scalar property. Supply property and value together. Carry next and revision to continue.",
+    {
+      label: id.optional(),
+      property: z.string().min(1).max(128).optional(),
+      value: scalar.optional(),
+      after: id.optional(),
+      revision: revision.optional(),
+      limit: z.number().int().min(1).max(100).default(100),
+    },
+  );
+  read(
+    "relationship_presence",
+    "relationshipPresence",
+    "Check up to 64 vertices for a directed relationship at one revision. Each input position returns connected, unconnected, or missing. Use this to find ownership gaps without enumerating all owners.",
+    {
+      ids: z.array(id).min(1).max(64),
+      ...step,
+      revision: revision.optional(),
     },
   );
   read(
@@ -112,19 +136,7 @@ export function registerReads(server: McpServer, call: Call) {
       budget,
     },
   );
-  read(
-    "path_page",
-    "pathPage",
-    "Return evidence paths and edge IDs. Even an empty page may have next. Continue with the same revision until next is null. Restart on conflict.",
-    {
-      id,
-      steps,
-      limit: z.number().int().min(1).max(32).default(16),
-      budget,
-      after: cursor.optional(),
-      revision: revision.optional(),
-    },
-  );
+  registerPathPage(server, call);
   read(
     "changes",
     "changes",
@@ -132,6 +144,30 @@ export function registerReads(server: McpServer, call: Call) {
     {
       since: revision,
       limit: z.number().int().min(1).max(4).default(4),
+    },
+  );
+}
+
+function registerPathPage(server: McpServer, call: Call) {
+  server.registerTool(
+    "path_page",
+    {
+      description:
+        "Collect evidence paths and edge IDs. For a full investigation request limit 96. Pages contain at most 192 total path steps. Resume even empty pages with next and revision until next is null; restart on conflict.",
+      annotations: readOnly,
+      inputSchema: z.strictObject({
+        id,
+        steps,
+        limit: z.number().int().min(1).max(96).default(16),
+        budget,
+        after: cursor.optional(),
+        revision: revision.optional(),
+      }),
+    },
+    async (args) => {
+      const effectiveLimit = Math.min(args.limit, Math.floor(192 / args.steps.length));
+      const response = await call("pathPage", { ...args, limit: effectiveLimit });
+      return reply(response, !response.ok);
     },
   );
 }

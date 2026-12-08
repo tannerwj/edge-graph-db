@@ -3,7 +3,8 @@ import { preview } from "./preview";
 import { pathPage } from "./path-page";
 import { Pages } from "./pages";
 import { getMany } from "./entities";
-import { find, match } from "./lookup";
+import { relationshipPresence } from "./presence";
+import { find, match, vertexIds } from "./lookup";
 import { example } from "./example";
 import { DurableObject } from "cloudflare:workers";
 import { authorize, issue } from "./access";
@@ -48,6 +49,19 @@ export function failure(error: unknown) {
   };
 }
 type Args = Record<string, unknown>;
+const queries = new Map<string, (db: Store, args: Args) => Record<string, unknown>>([
+  ["relationshipPresence", relationshipPresence],
+  ["vertexIds", vertexIds],
+  ["find", find],
+  ["match", match],
+  ["getMany", getMany],
+  ["get", get],
+  ["neighbors", neighbors],
+  ["pathPage", pathPage],
+  ["walk", walk],
+  ["traverse", traverse],
+  ["changes", changes],
+]);
 function execute(
   db: Store,
   principal: string,
@@ -55,31 +69,15 @@ function execute(
   a: Args,
   hash: string,
 ): Record<string, unknown> {
+  const query = queries.get(op);
+  if (query) return query(db, a);
   switch (op) {
-    case "find":
-      return find(db, a);
-    case "match":
-      return match(db, a);
     case "stats":
       return { ...db.meta(), storageBytes: db.sql.databaseSize };
     case "vertices":
       return list(db, a, "vertices");
     case "edges":
       return list(db, a, "edges");
-    case "getMany":
-      return getMany(db, a);
-    case "get":
-      return get(db, a);
-    case "neighbors":
-      return neighbors(db, a);
-    case "pathPage":
-      return pathPage(db, a);
-    case "walk":
-      return walk(db, a);
-    case "traverse":
-      return traverse(db, a);
-    case "changes":
-      return changes(db, a);
     case "transact":
       return transact(db, principal, a, hash);
     case "issueKey":

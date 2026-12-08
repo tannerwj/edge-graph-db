@@ -74,6 +74,8 @@ export default class EdgeGraph extends WorkerEntrypoint<Env> {
         "traverse",
         "walk",
         "pathPage",
+        "vertexIds",
+        "relationshipPresence",
         "changes",
       ].includes(op)
     )
@@ -90,7 +92,7 @@ export default class EdgeGraph extends WorkerEntrypoint<Env> {
   private health() {
     return Response.json({
       service: "edge-graph-db",
-      version: "0.8.0-rc.1",
+      version: "0.8.0-rc.2",
       deployment: this.env.VERSION?.id ?? "local",
       ready: Boolean(this.env.OWNER_KEY && this.env.OWNER_KEY.length >= 32),
     });

@@ -248,12 +248,12 @@ try {
   if (process.env.MCP_VERIFY_STAGING) assert.ok(stamp);
   const writeKey = (await grant("write")).token;
   if (env.readonlyFetch)
-    assert.equal((await (await connect(writeKey, env.readonlyFetch)).listTools()).tools.length, 10);
+    assert.equal((await (await connect(writeKey, env.readonlyFetch)).listTools()).tools.length, 12);
   const reader = await connect(readKey),
     writer = await connect(writeKey),
     other = await connect((await grant("write")).token);
-  assert.equal((await reader.listTools()).tools.length, 10);
-  assert.equal((await writer.listTools()).tools.length, 12);
+  assert.equal((await reader.listTools()).tools.length, 12);
+  assert.equal((await writer.listTools()).tools.length, 14);
   await assert.rejects(async () => {
     const answer = await reader.callTool({ name: "apply_transaction", arguments: {} });
     if (answer.isError) throw Error("Unavailable to reader");
@@ -275,6 +275,43 @@ try {
       .result.path,
     [sample, neighbor.id],
   );
+  const probes = [sample, "absent-service", sample, recalled];
+  const flags = await tool(reader, "relationship_presence", { ids: probes, type: "RUNS_PROD" });
+  assert.deepEqual(
+    flags.result.items,
+    probes.map((id, n) => ({ id, state: ["connected", "missing", "connected", "unconnected"][n] })),
+  );
+  const inbound = await tool(reader, "relationship_presence", {
+    ids: [neighbor.id],
+    type: "RUNS_PROD",
+    direction: "in",
+  });
+  assert.equal(inbound.result.items[0].state, "connected");
+  const ids = await tool(reader, "vertex_ids", { label: "Service", limit: 1 });
+  assert.deepEqual(ids.result.items, [sample]);
+  assert.ok(ids.result.next);
+  const all = await tool(reader, "vertex_ids", { limit: 3 });
+  assert.deepEqual(
+    all.result.items,
+    (await tool(reader, "list_vertices", { limit: 3 })).result.items.map((v) => v.id),
+  );
+  const second = await tool(reader, "vertex_ids", {
+    label: "Service",
+    limit: 1,
+    revision: ids.result.revision,
+    after: ids.result.next,
+  });
+  assert.notEqual(second.result.items[0], sample);
+  await tool(reader, "vertex_ids", { property: "key" }, "invalid");
+  await tool(reader, "vertex_ids", { value: null }, "invalid");
+  await tool(reader, "vertex_ids", { after: ids.result.next }, "invalid");
+  await tool(
+    reader,
+    "relationship_presence",
+    { ids: [sample], type: "RUNS_PROD", revision: 0 },
+    "conflict",
+  );
+  await tool(reader, "vertex_ids", { value: sample, property: "key", revision: 0 }, "conflict");
   await investigate(reader, expected, missing);
   const lease = await db("beginBackup", { id: randomUUID() }, writeKey);
   assert.equal(lease.ok, true);

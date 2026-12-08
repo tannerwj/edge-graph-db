@@ -1,5 +1,5 @@
 import { entities } from "./entities";
-import { id, invalid, record } from "./input";
+import { conflict, id, integer, invalid, record } from "./input";
 import { apply } from "./mutate";
 import type { Store } from "./store";
 
@@ -24,6 +24,11 @@ export function preview(storage: DurableObjectStorage, db: Store, args: Record<s
     edges: entities(db, "edge", edges),
   });
   const revision = db.meta().revision;
+  if (
+    args.ifRevision !== undefined &&
+    integer(args.ifRevision, 0, Number.MAX_SAFE_INTEGER, "ifRevision") !== revision
+  )
+    conflict("Graph changed since the source read. Read the records again before previewing.");
   const before = snapshot();
   const rolledBack = new Error("Transaction preview completed");
   let after = before;

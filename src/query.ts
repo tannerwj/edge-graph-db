@@ -3,7 +3,7 @@ import { conflict, Fault, id, integer, invalid, record } from "./input";
 import { column, edge, Store, vertex } from "./store";
 type Args = Record<string, unknown>;
 
-function size(a: Args) {
+export function pageLimit(a: Args) {
   return integer(a.limit ?? 50, 1, 100, "limit");
 }
 export function revision(db: Store, a: Args) {
@@ -12,7 +12,7 @@ export function revision(db: Store, a: Args) {
     conflict("Graph changed. Restart pagination.");
   return current;
 }
-function position(a: Args) {
+export function afterId(a: Args) {
   if (a.after !== undefined && a.revision === undefined)
     invalid("A continuation requires its revision.");
   return a.after === undefined ? "" : id(a.after, "after");
@@ -21,8 +21,8 @@ export function list(db: Store, a: Args, kind: "vertices" | "edges") {
   return { revision: revision(db, a), ...listPage(db, a, kind) };
 }
 function listPage(db: Store, a: Args, kind: "vertices" | "edges") {
-  const after = position(a),
-    limit = size(a);
+  const after = afterId(a),
+    limit = pageLimit(a);
   const rows =
     kind === "vertices" && a.label !== undefined
       ? db.run(
@@ -72,7 +72,7 @@ export function neighbors(db: Store, a: Args) {
     invalid("includeVertices must be a boolean.");
   const rev = revision(db, a),
     dir = direction(a),
-    limit = size(a);
+    limit = pageLimit(a);
   if (a.after !== undefined && a.revision === undefined)
     invalid("A continuation requires its revision.");
   const after = a.after === undefined ? null : record(a.after);
@@ -118,7 +118,7 @@ export function changes(db: Store, a: Args) {
     .run(
       "SELECT revision,events FROM changes WHERE revision>? ORDER BY revision LIMIT ?",
       since,
-      size(a),
+      pageLimit(a),
     )
     .map((row) => ({ revision: row.revision, events: JSON.parse(column(row.events)) as unknown }));
   return { revision: current, items };

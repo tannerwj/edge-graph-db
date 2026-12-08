@@ -1,6 +1,6 @@
 {
   "name": "edge-graph-mcp",
-  "version": "0.8.0-rc.1",
+  "version": "0.8.0-rc.2",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -17,6 +17,6 @@
     "ws": "8.23.1"
   },
   "scripts": {
-    "verify": "tsc --noEmit && MCP_WORKER=edge-graph-mcp-test GRAPH_WORKER=edge-graph-test MCP_GRAPH=inventory MCP_WRITES=1 cf build && node verify.mjs"
+    "verify": "tsc --noEmit && MCP_WORKER=edge-graph-mcp-test GRAPH_WORKER=edge-graph-test MCP_GRAPH=inventory MCP_WRITES=1 cf build && node verify.mjs && node personas/run.mjs improved"
   }
 }

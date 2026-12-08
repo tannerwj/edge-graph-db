@@ -1,6 +1,6 @@
-import { conflict, id, integer, invalid, record } from "./input";
+import { id, integer, invalid, record } from "./input";
 import { entities } from "./entities";
-import { direction, neighbors } from "./query";
+import { afterId, direction, neighbors, pageLimit, revision } from "./query";
 import { column, Store, vertex } from "./store";
 
 function valueKey(value: unknown) {
@@ -39,23 +39,22 @@ export function indexProperties(db: Store, vertexId: string, before: string, aft
       ...changed.flatMap(([key, value]) => [vertexId, key, value]),
     );
 }
-export function find(db: Store, a: Record<string, unknown>) {
-  const rev = db.meta().revision,
-    limit = integer(a.limit ?? 50, 1, 100, "limit");
-  if (a.revision !== undefined && a.revision !== rev)
-    conflict("Graph changed. Restart pagination.");
-  if (a.after !== undefined && a.revision === undefined)
-    invalid("A continuation requires its revision.");
+export function find(db: Store, a: Record<string, unknown>, idsOnly = false) {
+  const rev = revision(db, a),
+    limit = pageLimit(a);
   if (typeof a.property !== "string" || a.property.length > 128)
     invalid("Specify a property name of at most 128 characters.");
-  const after = a.after === undefined ? "" : id(a.after);
+  const after = afterId(a);
   const label = a.label === undefined ? undefined : id(a.label, "label");
   const membership =
     label === undefined
       ? ""
       : " AND EXISTS (SELECT 1 FROM labels l WHERE l.label=? AND l.vertex=s.vertex)";
   const rows = db.run(
-    "SELECT v.* FROM scalar s JOIN vertices v ON v.id=s.vertex WHERE s.key=? AND s.value=? AND s.vertex>?" +
+    (idsOnly
+      ? "SELECT s.vertex AS id FROM scalar s"
+      : "SELECT v.* FROM scalar s JOIN vertices v ON v.id=s.vertex") +
+      " WHERE s.key=? AND s.value=? AND s.vertex>?" +
       membership +
       " ORDER BY s.vertex LIMIT ?",
     a.property,
@@ -67,9 +66,28 @@ export function find(db: Store, a: Record<string, unknown>) {
   return {
     revision: rev,
     index: "scalar_lookup",
-    items: rows.slice(0, limit).map(vertex),
+    items: idsOnly
+      ? rows.slice(0, limit).map((r) => column(r.id))
+      : rows.slice(0, limit).map(vertex),
     next: rows.length > limit ? column(rows[limit - 1].id) : null,
   };
+}
+export function vertexIds(db: Store, a: Record<string, unknown>) {
+  if (a.property !== undefined || a.value !== undefined) return find(db, a, true);
+  const rev = revision(db, a);
+  const limit = pageLimit(a);
+  const after = afterId(a);
+  const rows =
+    a.label === undefined
+      ? db.run("SELECT id FROM vertices WHERE id>? ORDER BY id LIMIT ?", after, limit + 1)
+      : db.run(
+          "SELECT vertex AS id FROM labels WHERE label=? AND vertex>? ORDER BY vertex LIMIT ?",
+          id(a.label, "label"),
+          after,
+          limit + 1,
+        );
+  const items = rows.slice(0, limit).map((r) => column(r.id));
+  return { revision: rev, items, next: rows.length > limit ? items[limit - 1] : null };
 }
 const pattern =
   /^MATCH\s+\(a\)\s*(<-|-)\[r:([A-Za-z][A-Za-z0-9_]*)\](-|->)\s*\(b\)\s+WHERE\s+a\.id\s*=\s*\$([A-Za-z][A-Za-z0-9_]*)\s+RETURN\s+(a|b|r)\s+LIMIT\s+(\d+)$/i;

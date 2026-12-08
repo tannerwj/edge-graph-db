@@ -1,6 +1,6 @@
 # Connect an MCP client to Edge Graph
 
-The optional MCP Worker exposes one graph at `/mcp` through Streamable HTTP. Each client presents its own graph-scoped credential. The Worker reaches the database through a Cloudflare service binding. An existing database installation needs the `capabilities` and `preview` operations introduced in 0.8.0-rc.1.
+The optional MCP Worker exposes one graph at `/mcp` through Streamable HTTP. Each client presents its own graph-scoped credential. The Worker reaches the database through a Cloudflare service binding. Deploy the database and MCP Worker from the same checkout. The ID lookup, relationship presence and revision-pinned preview operations require database version 0.8.0-rc.2 or later.
 
 ## Deploy
 
@@ -18,7 +18,7 @@ npx --no-install cf deploy --dry-run
 npx --no-install cf deploy --prebuilt
 ```
 
-The default deployment exposes ten read tools. To enable edits, set `MCP_WRITES=1` before building. From `ops/mcp`, generate a private signing secret and deploy the inspected build with it. Preserve this file for future deployments. Rotating the secret invalidates outstanding previews.
+The default deployment exposes twelve read tools. To enable edits, set `MCP_WRITES=1` before building. From `ops/mcp`, generate a private signing secret and deploy the inspected build with it. Preserve this file for future deployments. Rotating the secret invalidates outstanding previews.
 
 ```sh
 export MCP_WRITES=1
@@ -44,8 +44,8 @@ Configure the MCP client with the URL `https://<mcp-worker-host>/mcp`, Streamabl
 
 | Task | Tools | Result |
 | --- | --- | --- |
-| Discover the graph | `graph_stats`, `list_vertices`, `list_edges`, `find_vertices` | Counts, labeled records, typed property matches and ordered pages |
-| Inspect relationships | `neighbors`, `get_entities` | Directed edge pages, optional peer records and revision-pinned batch lookups |
+| Discover the graph | `graph_stats`, `list_vertices`, `list_edges`, `find_vertices`, `vertex_ids` | Counts, labeled records, typed property matches and ordered pages of records or IDs |
+| Inspect relationships | `neighbors`, `get_entities`, `relationship_presence` | Directed edge pages, optional peer records and revision-pinned batch lookups and directed relationship checks |
 | Investigate impact | `walk`, `shortest_path`, `path_page` | Distinct endpoints, one shortest path, or paged evidence with every relationship ID |
 | Follow updates | `changes` | Commit-ordered event summaries since an exclusive revision |
 | Review and commit | `preview_transaction`, `apply_transaction` | Before/after records, an expiring signed handle, and an atomic commit receipt |
@@ -56,18 +56,20 @@ The server lists both write tools only when the deployment enables writes and th
 
 Use the `investigate_impact` prompt or ask “Which production services run an image containing codec-v1, and which services are missing an owner? Show the relationship IDs.”
 
-1. Resolve the package ID using `find_vertices`. From that vertex, use `walk` with incoming `CONTAINS` and incoming `RUNS_PROD`.
-2. Use `path_page` with the same steps to collect evidence. Follow every `next` as `after` with the original revision, including after an empty page. A null cursor marks completion. Parallel edges can yield several paths to one service.
-3. Enumerate the paths with an additional outgoing `OWNED_BY` step at the same revision. Subtract the services in these paths from the affected set to find missing owners. Hydrate entity details using `get_entities` with that revision. Restart on a revision conflict.
+1. Resolve the package ID using `vertex_ids` with a label, property and scalar value. The two production-impact steps are incoming `CONTAINS` and incoming `RUNS_PROD`.
+2. For a complete report, use `path_page` with those steps and `limit: 96` to collect evidence. Follow every `next` as `after` with the original revision, including after an empty page. A null cursor marks completion. Parallel edges can yield several paths to one service.
+3. Deduplicate service IDs and send groups of up to 64 to `relationship_presence` with outgoing `OWNED_BY` and the evidence revision. An `unconnected` service has no owner. A `missing` vertex is a separate result. Use `neighbors` when you need owner identities. Hydrate entity details using `get_entities` with that revision. Restart on a revision conflict.
 
-Tool results contain the database result and its SQL cursor row counts. Each authenticated MCP request makes an additional role lookup over the service binding. Successful tool replies report that lookup separately in `profile.accessRowsRead`. Add it to `profile.rowsRead` for the total application SQL reads. The walk budget tops out at 512 examined edges. Path pages can use up to 4,000 units of work and return up to 32 paths. Budget errors carry per-hop diagnostics for walks. Use path pages to finish a large investigation. Entity pages return at most eight records and batch lookups accept up to 16 IDs. Change pages contain up to four complete revisions. The HTTP request body limit is 64 KiB.
+Tool results contain the database result and its SQL cursor row counts. Each authenticated MCP request makes an additional role lookup over the service binding. Successful tool replies report that lookup separately in `profile.accessRowsRead`. Add it to `profile.rowsRead` for the total application SQL reads. The walk budget tops out at 512 examined edges. Path pages can use up to 4,000 units of work and return up to 96 paths. Each page allows at most 192 returned path steps, so a six-hop query tops out at 32 paths. Budget errors carry per-hop diagnostics for walks. Use path pages to finish a large investigation. ID-only pages return up to 100 matches. Full entity pages return at most eight records and batch lookups accept up to 16 IDs. Change pages contain up to four complete revisions. The HTTP request body limit is 64 KiB.
 
 ### Review a write
 
-Send one to eight ordered operations to `preview_transaction`. The database executes the same mutation logic used for commits inside a transaction that rolls back. The result includes the starting revision, IDs grouped by entity kind and their before/after records in matching order. Repeated edits to an ID show its initial and final states. Replacing a vertex replaces its labels and properties. Preview profiles can include rows written during the rollback simulation.
+Send one to eight ordered operations to `preview_transaction`. When an edit is based on a prior read, pass its revision as `ifRevision`. A change between the read and preview produces a conflict. Reread the affected records, rebuild the proposed operations and review the new preview. Omitting the precondition previews against the current graph. The database executes the same mutation logic used for commits inside a transaction that rolls back. The result includes the starting revision, IDs grouped by entity kind and their before/after records in matching order. Repeated edits to an ID show its initial and final states. Replacing a vertex replaces its labels and properties. Preview profiles can include rows written during the rollback simulation.
 
 Review the result, then send the returned `preview` object and the identical operations to `apply_transaction`. The signed handle binds the batch, grant, graph, base revision, expiry and request ID. It lasts ten minutes. A concurrent commit causes a conflict. Review a fresh preview before applying changes to the newer graph. After a lost acknowledgement, retry the same handle and batch before expiry. A successful replay returns the original revision. After expiry, inspect the change history and current entities before submitting a new transaction.
 
 ## Verify locally
 
 From the repository root, run `npm ci`, `npm ci --prefix ops/mcp`, then `npm run test:mcp`. The integration uses an MCP SDK client, a database Worker and two MCP configurations in the local runtime and real SQLite-backed graph storage. It checks discovery, traversal, revisions, scoped access, preview rollback, replay, revocation, and a dependency inventory with an independent expected result.
+
+The integration also exercises three simulated operator workflows on a larger inventory. [Workload, measurements and reproduction](VERIFICATION.md#mcp-persona-workload)

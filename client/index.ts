@@ -74,6 +74,14 @@ interface Operations {
     { ids: string[]; kind?: "vertex" | "edge"; revision?: number },
     { revision: number; items: (Vertex | Edge | null)[] }
   >;
+  vertexIds: Op<
+    Continuation & { label?: string; property?: string; value?: string | number | boolean | null },
+    Page<string>
+  >;
+  relationshipPresence: Op<
+    { ids: string[]; type: string; direction?: "in" | "out"; revision?: number },
+    { revision: number; items: { id: string; state: "connected" | "unconnected" | "missing" }[] }
+  >;
   neighbors: Op<
     Expansion & { peer?: string; includeVertices?: boolean } & Continuation<EdgeCursor>,
     Page<Edge, EdgeCursor> & { index: string; vertices?: Vertex[] }
@@ -100,7 +108,7 @@ interface Operations {
   >;
   capabilities: Op<Record<string, never>, { role: "owner" | "read" | "write" }>;
   preview: Op<
-    { operations: Mutation[] },
+    { operations: Mutation[]; ifRevision?: number },
     {
       revision: number;
       ids: { vertices: string[]; edges: string[] };
