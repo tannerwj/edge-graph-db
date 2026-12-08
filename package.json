@@ -2,7 +2,7 @@
   "name": "edge-graph-db",
   "private": true,
   "license": "MIT",
-  "version": "0.7.0-rc.2",
+  "version": "0.8.0-rc.1",
   "type": "module",
   "scripts": {
     "dev": "cf dev",
@@ -29,7 +29,8 @@
     "test:local": "node scripts/test-local.mjs",
     "smoke": "node tests/smoke.mjs",
     "benchmark": "node scripts/benchmark.mjs",
-    "test:button": "node scripts/test-local.mjs --button"
+    "test:button": "node scripts/test-local.mjs --button",
+    "test:mcp": "npm run build && npm --prefix ops/mcp run verify"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-rc.9",

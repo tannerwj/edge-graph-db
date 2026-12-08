@@ -1,4 +1,5 @@
 import { backup, expireBackup } from "./backup";
+import { preview } from "./preview";
 import { pathPage } from "./path-page";
 import { Pages } from "./pages";
 import { getMany } from "./entities";
@@ -143,7 +144,20 @@ export class Graph extends DurableObject<unknown> {
           this.seedSample(db);
           this.snapshot = { ...snapshot };
         }
-      } else authorize(db, principal, op);
+      } else {
+        const role = authorize(db, principal, op);
+        if (op === "capabilities" || op === "preview") {
+          const result = op === "preview" ? preview(this.ctx.storage, db, a) : { role };
+          return {
+            ok: true as const,
+            payload: JSON.stringify(result),
+            profile: {
+              rowsRead: db.rowsRead,
+              rowsWritten: db.rowsWritten,
+            },
+          };
+        }
+      }
       if (op === "issueKey" && Number(db.run("SELECT count(*) AS n FROM grants")[0].n) >= 100)
         invalid("Maximum of 100 active graph keys.");
       const key = this.pages.key(op, a);

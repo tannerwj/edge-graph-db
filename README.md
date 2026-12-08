@@ -30,6 +30,7 @@ Generate two independent keys with `openssl rand -hex 32`, running it once for e
 | --- | --- |
 | Commit a service and its dependencies together | Atomic transactions with revision checks and idempotent retry |
 | Find the services using a package | Indexed incoming and outgoing edges, typed multi-hop walks and shortest paths |
+| Connect an MCP client to a graph | [Explore relationships, trace impact, preview edits and commit reviewed batches](docs/MCP.md) |
 | Inspect a busy hub | Ordered, revision-pinned pages with optional peer vertices |
 | Give an application access to one tenant | Named graphs and revocable read or write credentials |
 | Recover a graph while writes continue | Fixed-revision exports, resumable restore and optional scheduled R2 backups |

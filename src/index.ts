@@ -90,7 +90,7 @@ export default class EdgeGraph extends WorkerEntrypoint<Env> {
   private health() {
     return Response.json({
       service: "edge-graph-db",
-      version: "0.7.0-rc.2",
+      version: "0.8.0-rc.1",
       deployment: this.env.VERSION?.id ?? "local",
       ready: Boolean(this.env.OWNER_KEY && this.env.OWNER_KEY.length >= 32),
     });

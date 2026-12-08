@@ -3,14 +3,17 @@ import { id, invalid } from "./input";
 import { Store } from "./store";
 
 export function authorize(db: Store, principal: string, op: string) {
-  if (principal === "owner") return;
+  if (principal === "owner") return "owner";
   const grant = db.run("SELECT role FROM grants WHERE id=?", principal)[0];
   if (!grant || ["issueKey", "revokeKey", "keys"].includes(op)) deny();
   if (
-    ["transact", "beginBackup", "backupStatus", "backupPage", "endBackup"].includes(op) &&
+    ["preview", "transact", "beginBackup", "backupStatus", "backupPage", "endBackup"].includes(
+      op,
+    ) &&
     grant.role !== "write"
   )
     deny();
+  return grant.role;
 }
 export function issue(db: Store, a: Record<string, unknown>) {
   if (a.role !== "read" && a.role !== "write") invalid("role must be read or write.");

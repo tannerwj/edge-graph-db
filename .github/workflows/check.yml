@@ -12,6 +12,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm ci --prefix ops/mcp
+      - run: npm audit --prefix ops/mcp --audit-level=high
       - run: npm audit --audit-level=high
       - run: node scripts/setup.mjs
       - run: npm run typecheck
@@ -24,7 +26,7 @@ jobs:
       - run: npm run test:button
         env:
           CHROME_CHANNEL: chromium
-      - run: npm run build
+      - run: npm run test:mcp
       - run: node research/release/faults.mjs
       - run: node research/release/restore-boundary.mjs
       - run: node research/release/restart.mjs

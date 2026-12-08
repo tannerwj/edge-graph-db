@@ -24,3 +24,7 @@ Set `GRAPH_URL` to the deployed HTTPS origin and provide `GRAPH_KEY_FILE` or `GR
 ## Persistence drills
 
 After `npm run build`, run `node research/release/faults.mjs`, `node research/release/restore-boundary.mjs` and `node research/release/restart.mjs`. These use isolated local storage to exercise storage failures, interrupted restore beyond receipt retention and restart during an active backup. Reserve load generators for a disposable staging fleet. Use independent expected results, record the client region and distinguish missed starts from completed queries. [Benchmark results](PERFORMANCE.md)
+
+## MCP integration
+
+The optional Worker has a separate SDK-client integration suite. Install its locked dependencies with `npm ci --prefix ops/mcp` and run `npm run test:mcp` from the repository root. The hosted staging verification of 0.8.0-rc.1 recovered all 72 expected production services in seven evidence pages and identified the service missing an owner. Those pages consumed 128 graph query row reads and seven additional authorization row reads. The workload used 74 service records with 72 affected, a page size of 11 and a page work budget of 25. This is a correctness fixture. [MCP setup and operations](MCP.md)

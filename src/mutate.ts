@@ -94,7 +94,7 @@ function dropVertex(db: Store, key: string) {
   if (prior) updateLabels(db, key, storedLabels(prior.labels), []);
   db.run("DELETE FROM scalar WHERE vertex=?", key);
 }
-function apply(db: Store, operations: unknown[]) {
+export function apply(db: Store, operations: unknown[]) {
   const known = preloadEndpoints(db, operations);
   const batch: string[][] = [];
   const events = [];

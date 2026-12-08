@@ -98,6 +98,16 @@ interface Operations {
     { query: string; params: Record<string, string> },
     { revision: number; index: string; more: boolean; items: (Vertex | Edge)[] }
   >;
+  capabilities: Op<Record<string, never>, { role: "owner" | "read" | "write" }>;
+  preview: Op<
+    { operations: Mutation[] },
+    {
+      revision: number;
+      ids: { vertices: string[]; edges: string[] };
+      before: { vertices: (Vertex | null)[]; edges: (Edge | null)[] };
+      after: { vertices: (Vertex | null)[]; edges: (Edge | null)[] };
+    }
+  >;
   transact: Op<Batch, { revision: number; replayed: boolean }>;
   changes: Op<
     { since?: number; limit?: number },
