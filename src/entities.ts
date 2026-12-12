@@ -3,23 +3,22 @@ import { edge, Store, vertex } from "./store";
 
 type Kind = "vertex" | "edge";
 
+export function entityRows(db: Store, kind: Kind, ids: string[]) {
+  if (!ids.length) return [];
+  const table = kind === "vertex" ? "vertices" : "edges";
+  const slots = ids.map(() => "(?)").join(",");
+  return db.run(
+    `WITH wanted(id) AS (VALUES ${slots})
+     SELECT e.* FROM wanted CROSS JOIN ${table} e ON e.id=wanted.id`,
+    ...ids,
+  );
+}
+
 export function entities(db: Store, kind: Kind, ids: string[]) {
-  const unique = [...new Set(ids)];
   const items = new Map<string, ReturnType<typeof vertex> | ReturnType<typeof edge>>();
-  if (unique.length) {
-    const table = kind === "vertex" ? "vertices" : "edges";
-    const slots = unique.map(() => "(?)").join(",");
-    for (const row of db.run(
-      "WITH wanted(id) AS (VALUES " +
-        slots +
-        ") SELECT e.* FROM wanted CROSS JOIN " +
-        table +
-        " e ON e.id=wanted.id",
-      ...unique,
-    )) {
-      const item = kind === "vertex" ? vertex(row) : edge(row);
-      items.set(item.id, item);
-    }
+  for (const row of entityRows(db, kind, [...new Set(ids)])) {
+    const item = kind === "vertex" ? vertex(row) : edge(row);
+    items.set(item.id, item);
   }
   return ids.map((key) => items.get(key) ?? null);
 }

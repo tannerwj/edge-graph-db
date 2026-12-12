@@ -3,6 +3,7 @@ import test from "node:test";
 import { call } from "./support.mjs";
 
 const v = (id) => ({ op: "putVertex", id });
+const putVertex = (item) => ({ op: "putVertex", ...item });
 
 await test("hot pages check grants and revisions across rollback, writes and replay", async () => {
   const graph = "verification-" + crypto.randomUUID();
@@ -65,4 +66,85 @@ await test("ordered multi-row edge upserts roll back across a chunk boundary", a
     ["e0"],
   );
   assert.equal((await call(graph, "stats")).result.edges, 20);
+});
+
+await test("relationship checks probe each distinct ID once and preserve input order", async () => {
+  const graph = "presence-" + crypto.randomUUID();
+  const edge = { op: "putEdge", from: "b", to: "a", type: "USES" };
+  const seed = await call(graph, "transact", {
+    requestId: "seed",
+    operations: [v("a"), v("b"), { ...edge, id: "1" }, { ...edge, id: "2" }],
+  });
+  const check = (ids) =>
+    call(graph, "relationshipPresence", { ids, type: "USES", revision: seed.result.revision });
+  const expected = [
+    { id: "b", state: "connected" },
+    { id: "missing", state: "missing" },
+    { id: "a", state: "unconnected" },
+  ];
+  const unique = await check(expected.map((item) => item.id));
+  const repeated = Array.from({ length: 64 }, (_, i) => expected[i % expected.length]);
+  const batch = await check(repeated.map((item) => item.id));
+  assert.deepEqual(batch.result.items, repeated);
+  assert.equal(batch.profile.rowsRead, unique.profile.rowsRead);
+});
+
+await test("path pages read only the requested branch of a parallel relationship", async () => {
+  const graph = "paths-" + crypto.randomUUID();
+  const links = Array.from({ length: 12 }, (_, i) => ({
+    op: "putEdge",
+    id: "edge-" + i,
+    from: "hub",
+    to: "peer",
+    type: "LINK",
+  }));
+  await call(graph, "transact", {
+    requestId: "seed",
+    operations: [
+      v("root"),
+      v("hub"),
+      v("peer"),
+      { op: "putEdge", id: "entry", from: "root", to: "hub", type: "START" },
+      ...links,
+    ],
+  });
+  const page = await call(graph, "pathPage", {
+    id: "root",
+    steps: [{ type: "START" }, { type: "LINK" }],
+    limit: 1,
+  });
+  assert.deepEqual(page.result.items, [{ vertices: ["hub", "peer"], edges: ["entry", "edge-0"] }]);
+  assert.equal(page.result.work, 2);
+  // Allow one prefetched row per open SQLite cursor in addition to the start and path.
+  assert.ok(page.profile.rowsRead <= 5, JSON.stringify(page.profile));
+});
+
+await test("preview reuses the original vertex only until the first edit", async () => {
+  const graph = "preview-" + crypto.randomUUID();
+  const originals = Array.from({ length: 8 }, (_, i) => ({
+    id: "v" + i,
+    labels: ["Old"],
+    properties: { name: "original" },
+  }));
+  await call(graph, "transact", { requestId: "seed", operations: originals.map(putVertex) });
+  const preview = (operations) => call(graph, "preview", { ifRevision: 1, operations });
+  const unchanged = await preview(originals.map(putVertex));
+  assert.deepEqual(unchanged.result.before.vertices, originals);
+  assert.deepEqual(unchanged.result.after.vertices, originals);
+  assert.ok(unchanged.profile.rowsRead <= 2 * originals.length, JSON.stringify(unchanged.profile));
+
+  const temporary = { id: "v0", labels: ["Temp"], properties: { name: "changed" } };
+  const edits = [
+    putVertex(temporary),
+    putVertex(originals[0]),
+    { op: "deleteVertex", id: "v1" },
+    putVertex(originals[1]),
+    putVertex({ ...temporary, id: "v2" }),
+    { op: "deleteVertex", id: "v2" },
+  ];
+  const review = await preview(edits);
+  assert.deepEqual(review.result.before.vertices, originals.slice(0, 3));
+  assert.deepEqual(review.result.after.vertices, [originals[0], originals[1], null]);
+  assert.deepEqual((await call(graph, "vertices")).result.items, originals);
+  assert.equal((await call(graph, "stats")).result.revision, 1);
 });

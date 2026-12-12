@@ -1,6 +1,6 @@
 import { indexProperties } from "./lookup";
 import { conflict, id, integer, invalid, isRecord, props, record } from "./input";
-import { column, storedLabels, Store } from "./store";
+import { column, type Row, storedLabels, Store } from "./store";
 
 function updateLabels(db: Store, key: string, before: string[], after: string[]) {
   for (const label of before) {
@@ -13,13 +13,13 @@ function updateLabels(db: Store, key: string, before: string[], after: string[])
       ...added.flatMap((label) => [label, key]),
     );
 }
-function putVertex(db: Store, key: string, op: Record<string, unknown>) {
+function putVertex(db: Store, key: string, op: Record<string, unknown>, initial?: Row) {
   const input = op.labels ?? [];
   if (!Array.isArray(input) || input.length > 8) invalid("Specify at most eight labels.");
   const labels = [...new Set(input.map((x) => id(x, "label")))].sort();
   const encoded = JSON.stringify(labels);
   const properties = props(op.properties);
-  const prior = db.run("SELECT labels,properties FROM vertices WHERE id=?", key)[0];
+  const prior = initial ?? db.run("SELECT labels,properties FROM vertices WHERE id=?", key)[0];
   if (prior?.labels === encoded && prior.properties === properties) return;
   if (prior?.properties !== properties)
     indexProperties(db, key, prior ? column(prior.properties) : "{}", properties);
@@ -94,7 +94,9 @@ function dropVertex(db: Store, key: string) {
   if (prior) updateLabels(db, key, storedLabels(prior.labels), []);
   db.run("DELETE FROM scalar WHERE vertex=?", key);
 }
-export function apply(db: Store, operations: unknown[]) {
+// A preview can supply the rows it just read. Each row is valid only until
+// the first put or delete of that vertex, even when a later edit restores it.
+export function apply(db: Store, operations: unknown[], initialVertices?: Map<string, Row>) {
   const known = preloadEndpoints(db, operations);
   const batch: string[][] = [];
   const events = [];
@@ -108,11 +110,13 @@ export function apply(db: Store, operations: unknown[]) {
       writeEdges(db, batch);
       switch (op.op) {
         case "putVertex":
-          putVertex(db, key, op);
+          putVertex(db, key, op, initialVertices?.get(key));
+          initialVertices?.delete(key);
           known.add(key);
           break;
         case "deleteVertex":
           dropVertex(db, key);
+          initialVertices?.delete(key);
           known.delete(key);
           break;
         case "deleteEdge":

@@ -228,3 +228,45 @@ await test("path pages resume through empty branches, cycles and parallel edges 
   ok(await call(name, "revokeKey", { id: reader.id }));
   assert.equal((await page({})).status, 403);
 });
+
+await test("path pages preserve a sparse prefix and resume past a branching parent", async () => {
+  const name = graph + "-mixed";
+  const parents = ["a", "b", "c", "d"];
+  const links = [
+    ["b", "one"],
+    ["c", "first"],
+    ["c", "second"],
+    ["d", "last"],
+  ];
+  ok(
+    await call(name, "transact", {
+      requestId: "mixed",
+      operations: [
+        ...["root", "end", ...parents].map(put),
+        ...parents.map((key) => link(key, "root", key)),
+        ...links.map(([from, key]) => edge(key, from, "end", "FINISH")),
+      ],
+    }),
+  );
+  const args = { id: "root", steps: [{ type: "USES" }, { type: "FINISH" }] };
+  const expected = links.map(([parent, key]) => ({
+    vertices: [parent, "end"],
+    edges: [parent, key],
+  }));
+  const all = ok(await call(name, "pathPage", args));
+  assert.deepEqual(all.items, expected);
+  assert.equal(all.work, 13);
+  assert.equal(all.next, null);
+  const first = ok(await call(name, "pathPage", { ...args, budget: 8 }));
+  assert.deepEqual(first.items, expected.slice(0, 3));
+  const rest = ok(
+    await call(name, "pathPage", {
+      ...args,
+      after: first.next,
+      revision: first.revision,
+    }),
+  );
+  assert.deepEqual(rest.items, expected.slice(3));
+  assert.equal(first.work + rest.work, all.work);
+  assert.equal(rest.next, null);
+});

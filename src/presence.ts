@@ -1,6 +1,6 @@
 import { id, invalid } from "./input";
 import { direction, revision } from "./query";
-import type { Store } from "./store";
+import { column, type Store } from "./store";
 
 export function relationshipPresence(db: Store, args: Record<string, unknown>) {
   if (!Array.isArray(args.ids) || !args.ids.length || args.ids.length > 64)
@@ -9,18 +9,20 @@ export function relationshipPresence(db: Store, args: Record<string, unknown>) {
   const type = id(args.type, "type");
   const { anchor } = direction(args);
   const rev = revision(db, args);
-  const slots = ids.map((_, index) => "(" + index + ",?)").join(",");
-  const items = db.run(
-    "WITH wanted(pos,id) AS (VALUES " +
-      slots +
-      ") SELECT w.id, CASE " +
-      "WHEN EXISTS (SELECT 1 FROM edges WHERE " +
-      anchor +
-      "=w.id AND type=?) THEN 'connected' " +
-      "WHEN EXISTS (SELECT 1 FROM vertices WHERE id=w.id) THEN 'unconnected' ELSE 'missing' END AS state " +
-      "FROM wanted w ORDER BY w.pos",
-    ...ids,
+
+  // A matching edge proves the vertex exists. Only check vertices on a miss.
+  const unique = [...new Set(ids)];
+  const slots = unique.map(() => "(?)").join(",");
+  const rows = db.run(
+    `WITH wanted(id) AS (VALUES ${slots})
+     SELECT w.id, CASE
+       WHEN EXISTS (SELECT 1 FROM edges WHERE ${anchor}=w.id AND type=?) THEN 'connected'
+       WHEN EXISTS (SELECT 1 FROM vertices WHERE id=w.id) THEN 'unconnected'
+       ELSE 'missing'
+     END AS state FROM wanted w`,
+    ...unique,
     type,
   );
-  return { revision: rev, items };
+  const byId = new Map(rows.map((row) => [column(row.id), row]));
+  return { revision: rev, items: ids.map((key) => byId.get(key)) };
 }

@@ -10,9 +10,13 @@ Authorization precedes the small per-object first-page cache. Graph mutations in
 
 ## MCP requests
 
-The optional MCP Worker binds one graph name to a database service binding. It checks each caller’s graph grant, then issues graph operations with that same credential. ID-only lookups read the ordered indexes. A relationship presence check probes the incoming or outgoing edge index for each requested vertex and distinguishes an absent vertex from one without a matching edge.
+The optional MCP Worker binds one graph name to a database service binding. It builds the tool schemas once per isolate. Each request gets its own server and tool handlers based on the caller’s current grant. The Worker issues graph operations with that same credential.
 
-Write previews execute the mutation logic inside a rolled-back SQLite transaction. The MCP Worker signs the graph, grant, operations, revision, expiry and request ID. Applying a preview verifies the signature and uses the database’s conditional transaction and replay receipt. The database remains the authority for authorization, ordering and durability. [MCP reference](MCP.md)
+ID-only lookups read the ordered indexes. A relationship presence check probes the edge index once per distinct ID, looks up the vertex only when no edge matches, then restores the caller’s order and duplicates. Path pages can fetch empty or single-edge final hops alongside their parent edges. When a parent has multiple matching edges, the traversal switches to direct index scans for the rest of that range. Both strategies use the same cursor and work budget.
+
+Write previews execute the mutation logic inside a rolled-back SQLite transaction. The first edit of an existing vertex can reuse its original row from the preview. Later edits read the state produced by earlier operations in the batch. SQLite supplies the final records before rollback.
+
+The MCP Worker signs the graph, grant, operations, revision, expiry and request ID. Applying a preview verifies the signature and uses the database’s conditional transaction and replay receipt. The database remains the authority for authorization, ordering and durability. [MCP reference](MCP.md)
 
 ## Fixed-revision export
 

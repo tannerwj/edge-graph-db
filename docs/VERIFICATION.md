@@ -54,4 +54,16 @@ The release manager read a controller before a second writer added a ticket. The
 
 Counts exclude setup, discovery and credential management. Result bytes measure the UTF-8 tool text. SQL reads include authorization on successful tool calls. The database omits row profiles on errors. Three final hosted runs produced the same incident and audit counts. These measurements cover scripted tasks on this inventory.
 
+### Local comparison of SQL reads
+
+The local SDK client ran the `improved` workflow against freshly built Workers and empty SQLite storage on the same machine. The comparison used the same inventory and page sizes for both builds.
+
+| Workflow | 0.8.0 (`06fb838`) | Revised queries and previews | Result in both runs |
+| --- | ---: | ---: | --- |
+| Incident responder | 2,602 | 1,804 | 838 paths, 768 services and 27 ownership gaps in 21 calls |
+| Inventory auditor | 715 | 715 | 256 matching IDs in three calls |
+| Release manager | 25 | 24 | Stale edit rejected, concurrent ticket preserved and receipt replayed in seven calls |
+
+The release workflow edits one vertex. The eight-vertex preview in [the API tests](../tests/hot-paths.test.mjs) exercises reuse across a full batch. Previewing eight unchanged vertices took 16 row reads, down from 24. These counts measure database work. Network and request latency depend on the deployment.
+
 Run `npm run test:mcp` after installing the optional dependencies. To compare workflows locally with built bundles, run `node ops/mcp/personas/run.mjs baseline`, then repeat with `batch` and `improved`. Each local invocation starts with fresh storage. To exercise a dedicated staging pair, set `MCP_PERSONA_STAGING` to a private JSON configuration with `dbUrl`, `mcpUrl` (including `/mcp`), `graph`, and `ownerFile`. Optional `dbAccess` and `mcpAccess` point to the corresponding private Access credential files. The runner seeds an empty graph and updates the synthetic release controller on each run.

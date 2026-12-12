@@ -52,34 +52,75 @@ function resume(
   return stack;
 }
 
-function leafProjection(parent: Rule, rule: Rule) {
-  return `,(SELECT json_group_array(json_array(peer,edge)) FROM (
-    SELECT c.${rule.other} AS peer,c.id AS edge FROM edges c
-    WHERE c.${rule.anchor}=p.${parent.other} AND c.type=? ORDER BY c.${rule.other},c.id LIMIT 2
+// Fetch an empty or singleton final hop with its parent, avoiding one query per dead end.
+function leafProjection(parent: Rule, leaf: Rule) {
+  return `, (SELECT json_group_array(json_array(peer,edge)) FROM (
+    SELECT c.${leaf.other} AS peer, c.id AS edge FROM edges c
+    WHERE c.${leaf.anchor}=p.${parent.other} AND c.type=?
+    ORDER BY c.${leaf.other},c.id LIMIT 2
   )) AS children`;
 }
-function smallAdjacency(encoded: unknown) {
-  const pairs: [string, string][] = JSON.parse(column(encoded));
-  return pairs.length < 2 ? pairs.map(([vertex, edge]) => ({ vertex, edge })) : undefined;
-}
-function* adjacent(db: Store, frame: Frame, rule: Rule, budget: number, tail?: Rule) {
-  const extra = tail ? leafProjection(rule, tail) : "";
+
+function* adjacent(
+  db: Store,
+  frame: Frame,
+  rule: Rule,
+  limit: number,
+  leaf?: Rule,
+): Generator<Neighbor> {
+  const projection = leaf ? leafProjection(rule, leaf) : "";
+  const { anchor, other, type } = rule;
+  const { last } = frame;
+  const after = last ? ` AND (${other},id)>(?,?)` : "";
+  let branch: EdgeCursor | undefined;
   for (const row of db.stream(
-    `SELECT p.${rule.other} AS peer,p.id${extra} FROM edges p WHERE p.${rule.anchor}=? AND p.type=?
-     AND (p.${rule.other},p.id)>(?,?) ORDER BY p.${rule.other},p.id LIMIT ?`,
-    ...(tail ? [tail.type] : []),
+    `SELECT ${other} AS peer, id${projection} FROM edges p
+     WHERE ${anchor}=? AND type=?${after}
+     ORDER BY ${other},id LIMIT ?`,
+    ...(leaf ? [leaf.type] : []),
     frame.anchor,
-    rule.type,
-    frame.last?.vertex ?? "",
-    frame.last?.edge ?? "",
-    budget + 1,
+    type,
+    ...(last ? [last.vertex, last.edge] : []),
+    limit,
   )) {
-    yield {
-      vertex: column(row.peer),
-      edge: column(row.id),
-      children: tail ? smallAdjacency(row.children) : undefined,
-    };
+    const cursor = { vertex: column(row.peer), edge: column(row.id) };
+    if (!leaf) {
+      yield cursor;
+      continue;
+    }
+    const pairs: [string, string][] = JSON.parse(column(row.children));
+    if (pairs.length === 2) {
+      branch = cursor;
+      break;
+    }
+    yield { ...cursor, children: pairs.map(([vertex, edge]) => ({ vertex, edge })) };
   }
+  if (branch) {
+    // Stop probing on fan-out. Stream this branch and the remaining parents directly.
+    yield branch;
+    yield* adjacent(db, { anchor: frame.anchor, last: branch }, rule, limit);
+  }
+}
+
+function openRange(db: Store, stack: Frame[], rules: Rule[], workLeft: number, slots: number) {
+  const depth = stack.length - 1;
+  const frame = stack[depth];
+  const rule = rules[depth];
+  // Every final edge fills a result slot. Earlier hops may lead to dead ends.
+  if (stack.length === rules.length) return adjacent(db, frame, rule, Math.min(workLeft, slots));
+  const probeLeaves = stack.length === rules.length - 1 && workLeft > 2 && slots > 1;
+  return adjacent(db, frame, rule, workLeft, probeLeaves ? rules[depth + 1] : undefined);
+}
+
+function currentPath(stack: Frame[]) {
+  const vertices: string[] = [];
+  const edges: string[] = [];
+  for (const { last } of stack) {
+    if (!last) throw Error("Incomplete traversal path");
+    vertices.push(last.vertex);
+    edges.push(last.edge);
+  }
+  return { vertices, edges };
 }
 
 function scan(db: Store, rules: Rule[], stack: Frame[], limit: number, budget: number) {
@@ -88,14 +129,7 @@ function scan(db: Store, rules: Rule[], stack: Frame[], limit: number, budget: n
   try {
     while (stack.length && items.length < limit && work < budget) {
       const frame = stack[stack.length - 1];
-      const depth = stack.length;
-      frame.rows ??= adjacent(
-        db,
-        frame,
-        rules[depth - 1],
-        budget,
-        depth === rules.length - 1 ? rules[depth] : undefined,
-      );
+      frame.rows ??= openRange(db, stack, rules, budget - work, limit - items.length);
       const row = frame.rows.next();
       work++;
       if (row.done) {
@@ -104,13 +138,8 @@ function scan(db: Store, rules: Rule[], stack: Frame[], limit: number, budget: n
       }
       const { vertex, edge, children } = row.value;
       frame.last = { vertex, edge };
-      if (stack.length === rules.length) {
-        const path = stack.map((f) => {
-          if (!f.last) throw Error("Incomplete traversal path");
-          return f.last;
-        });
-        items.push({ vertices: path.map((p) => p.vertex), edges: path.map((p) => p.edge) });
-      } else stack.push({ anchor: vertex, last: null, rows: children?.values() });
+      if (stack.length === rules.length) items.push(currentPath(stack));
+      else stack.push({ anchor: vertex, last: null, rows: children?.values() });
     }
   } finally {
     for (const frame of stack) frame.rows?.return?.();
