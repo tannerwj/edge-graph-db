@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -261,4 +261,53 @@ await test("recovery operator restores relationships into a clean graph using th
   } finally {
     await rm(work, { recursive: true, force: true });
   }
+});
+
+await test("responder streams revision-pinned evidence using a saved read grant", async (t) => {
+  const graph = prefix + "-evidence";
+  await seed(graph, [
+    vertex("root"),
+    vertex("dead"),
+    vertex("live"),
+    vertex("service"),
+    edge("first", "root", "USES", "dead"),
+    edge("second", "root", "USES", "live"),
+    edge("third", "live", "RUNS", "service"),
+  ]);
+  const grant = (await call(graph, "issueKey", { role: "read", name: "responder" })).result;
+  t.after(() => call(graph, "revokeKey", { id: grant.id }));
+  const work = await mkdtemp(".local/responder-");
+  t.after(() => rm(work, { recursive: true, force: true }));
+  const keyFile = path.join(work, "grant.json");
+  await writeFile(keyFile, JSON.stringify(grant), { mode: 0o600 });
+  const env = { ...process.env, GRAPH_URL: base, GRAPH_KEY_FILE: keyFile };
+  delete env.GRAPH_KEY;
+  const run = (...args) => cli(process.execPath, ["scripts/graph.mjs", ...args], { env });
+  const args = {
+    id: "root",
+    steps: [{ type: "USES" }, { type: "RUNS" }],
+    check: { type: "OWNED_BY" },
+    budget: 1,
+  };
+  const request = (query) => run("paths", graph, JSON.stringify(query));
+  const output = await request(args);
+  const pages = output.stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.ok(pages.length > 1);
+  assert.equal(pages[0].items.length, 0);
+  assert.equal(pages.at(-1).next, null);
+  assert.ok(pages.every((p) => p.revision === 1));
+  assert.deepEqual(
+    pages.flatMap((p) => p.unconnected),
+    ["service"],
+  );
+  assert.deepEqual(
+    pages.flatMap((p) => p.items),
+    [{ vertices: ["live", "service"], edges: ["second", "third"] }],
+  );
+  await assert.rejects(run("query", graph, "keys"), /denied/);
+  await call(graph, "transact", { requestId: "new", operations: [vertex("after")] });
+  await assert.rejects(request({ ...args, after: pages[0].next, revision: 1 }), /conflict/);
 });

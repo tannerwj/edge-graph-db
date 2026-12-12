@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { accessHeaders } from "./access.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -53,19 +54,40 @@ export async function snapshot(call) {
   return { format: "edge-graph/1", revision, vertices: v, edges: e, sha256: hash([v, e]) };
 }
 export { restore } from "./restore.mjs";
+// Emit a complete page per line. The last cursor is also the resume point
+// if the connection breaks before the next page arrives.
+async function paths(call, query) {
+  let { revision, after } = query;
+  do {
+    const page = await call("pathPage", { ...query, after, revision });
+    if (revision !== undefined && revision !== page.revision)
+      throw Error("Graph changed while paging. Restart the investigation.");
+    if (query.check && !Array.isArray(page.unconnected))
+      throw Error("The database did not return the requested relationship check.");
+    if (!process.stdout.write(JSON.stringify(page) + "\n")) await once(process.stdout, "drain");
+    revision = page.revision;
+    after = page.next;
+  } while (after !== null);
+}
+
+async function credential() {
+  if (process.env.GRAPH_KEY) return process.env.GRAPH_KEY;
+  if (!process.env.GRAPH_KEY_FILE) return undefined;
+  const file = JSON.parse(await readFile(process.env.GRAPH_KEY_FILE, "utf8"));
+  return file.token ?? file.OWNER_KEY;
+}
+
 async function main() {
   const [action, graph, param, input] = process.argv.slice(2);
-  if (!["query", "export", "restore"].includes(action) || !graph || !param)
+  if (!["query", "paths", "export", "restore"].includes(action) || !graph || !param)
     throw Error(
-      "Usage: graph.mjs query GRAPH OP [JSON] | export GRAPH NEW_FILE [--fixed [--page-size N]] | restore NEW_GRAPH FILE",
+      "Usage: graph.mjs query GRAPH OP [JSON] | paths GRAPH JSON | export GRAPH NEW_FILE [--fixed [--page-size N]] | restore NEW_GRAPH FILE",
     );
-  const token =
-    process.env.GRAPH_KEY ||
-    (process.env.GRAPH_KEY_FILE &&
-      JSON.parse(await readFile(process.env.GRAPH_KEY_FILE, "utf8")).OWNER_KEY);
+  const token = await credential();
   if (!token || !process.env.GRAPH_URL)
     throw Error("Set GRAPH_URL and GRAPH_KEY or GRAPH_KEY_FILE.");
   const call = client(process.env.GRAPH_URL, graph, token);
+  if (action === "paths") await paths(call, JSON.parse(param));
   if (action === "query")
     console.log(JSON.stringify(await call(param, JSON.parse(input || "{}")), null, 2));
   if (action === "export") {
