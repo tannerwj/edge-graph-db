@@ -10,8 +10,8 @@ import metadata from "./package.json" with { type: "json" };
 const env = process.env.MCP_VERIFY_STAGING
   ? await hosted(process.env.MCP_VERIFY_STAGING)
   : await local();
-const clients = [];
-const grants = [];
+const cleanup = new AsyncDisposableStack();
+cleanup.defer(() => env.close());
 async function db(op, args, token = env.owner, graph = env.graph) {
   const res = await env.dbFetch("/v1/graphs/" + graph + "/" + op, {
     method: "POST",
@@ -23,17 +23,20 @@ async function db(op, args, token = env.owner, graph = env.graph) {
 async function grant(role, graph = env.graph) {
   const issued = await db("issueKey", { name: "verify", role }, env.owner, graph);
   assert.equal(issued.ok, true);
-  grants.push([issued.result.id, graph]);
+  cleanup.defer(async () => {
+    const revoked = await db("revokeKey", { id: issued.result.id }, env.owner, graph);
+    assert.equal(revoked.ok, true);
+  });
   return issued.result;
 }
 async function connect(token, customFetch) {
   const client = new Client({ name: "edge-graph-verification", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(env.mcpUrl, {
-    fetch: customFetch,
+    fetch: customFetch ?? env.mcpFetch,
     requestInit: { headers: { ...env.mcpHeaders, Authorization: "Bearer " + token } },
   });
+  cleanup.defer(() => client.close());
   await client.connect(transport);
-  clients.push(client);
   assert.equal(client.getServerVersion().version, metadata.version);
   return client;
 }
@@ -230,7 +233,7 @@ try {
     readKey = readGrant.token;
   const sibling = await grant("read", env.graph + "-other");
   const raw = (token, origin, message = { jsonrpc: "2.0", id: 8, method: "tools/list" }) =>
-    fetch(env.mcpUrl, {
+    (env.mcpFetch ?? fetch)(env.mcpUrl, {
       method: "POST",
       redirect: "manual",
       headers: {
@@ -384,10 +387,5 @@ try {
     }),
   );
 } finally {
-  try {
-    for (const [id, graph] of grants) await db("revokeKey", { id }, env.owner, graph);
-    for (const client of clients) await client.close();
-  } finally {
-    await env.close();
-  }
+  await cleanup.disposeAsync();
 }

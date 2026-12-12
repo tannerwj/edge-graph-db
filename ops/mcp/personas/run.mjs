@@ -14,8 +14,8 @@ const inline = mode === "impact";
 const env = process.env.MCP_PERSONA_STAGING
   ? await hosted(process.env.MCP_PERSONA_STAGING)
   : await local();
-const clients = [],
-  grants = [];
+const cleanup = new AsyncDisposableStack();
+cleanup.defer(() => env.close());
 async function database(op, args) {
   const response = await env.dbFetch("/v1/graphs/" + env.graph + "/" + op, {
     method: "POST",
@@ -28,14 +28,15 @@ async function database(op, args) {
 }
 async function connect(role, name) {
   const grant = await database("issueKey", { role, name });
-  grants.push(grant.id);
+  cleanup.defer(() => database("revokeKey", { id: grant.id }));
   const client = new Client({ name, version: "1" });
+  cleanup.defer(() => client.close());
   await client.connect(
     new StreamableHTTPClientTransport(env.mcpUrl, {
+      fetch: env.mcpFetch,
       requestInit: { headers: { ...env.mcpHeaders, Authorization: "Bearer " + grant.token } },
     }),
   );
-  clients.push(client);
   return client;
 }
 function measure(client) {
@@ -282,10 +283,5 @@ try {
     }),
   );
 } finally {
-  try {
-    for (const id of grants) await database("revokeKey", { id });
-    for (const c of clients) await c.close();
-  } finally {
-    await env.close();
-  }
+  await cleanup.disposeAsync();
 }

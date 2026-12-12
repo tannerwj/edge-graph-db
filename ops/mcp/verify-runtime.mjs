@@ -1,3 +1,4 @@
+import { accessHeaders } from "../../scripts/access.mjs";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -62,33 +63,60 @@ export async function local() {
     throw error;
   }
 }
-export async function hosted(configFile) {
-  const { dbUrl, mcpUrl, graph, ownerFile, dbAccess, mcpAccess } = await json(configFile);
+function stagingUrl(value, path) {
+  const url = new URL(value);
   if (
-    !new URL(dbUrl).hostname.split(".")[0].endsWith("-staging") ||
-    !new URL(mcpUrl).hostname.split(".")[0].endsWith("-staging")
+    url.protocol !== "https:" ||
+    !url.hostname.split(".")[0].endsWith("-staging") ||
+    url.href !== url.origin + path
   )
-    throw Error("Hosted verification requires two dedicated staging Workers.");
-  const access = async (file) => {
-    if (!file) return {};
-    const { token } = await json(file);
-    return {
-      "CF-Access-Client-Id": token.client_id,
-      "CF-Access-Client-Secret": token.client_secret,
-    };
-  };
-  const dbHeaders = await access(dbAccess);
+    throw Error("Hosted verification requires a dedicated HTTPS staging Worker.");
+  return url;
+}
+
+export async function hosted(configFile) {
+  const config = await json(configFile);
+  const { graph, ownerFile, dbAccess, mcpAccess, dbDeployment, mcpDeployment } = config;
+  const dbUrl = stagingUrl(config.dbUrl, "/");
+  const mcpUrl = stagingUrl(config.mcpUrl, "/mcp");
+  if (dbUrl.hostname === mcpUrl.hostname) throw Error("Use separate staging Workers.");
+  if (typeof graph !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}$/.test(graph))
+    throw Error("Invalid staging graph.");
+  const dbHeaders = accessHeaders(dbUrl, dbAccess ?? null);
+  const mcpHeaders = accessHeaders(mcpUrl, mcpAccess ?? null);
+
+  function dbFetch(path, init) {
+    const url = new URL(path, dbUrl);
+    if (url.origin !== dbUrl.origin) throw Error("Database origin changed.");
+    return fetch(url, {
+      ...init,
+      redirect: "error",
+      headers: { ...init?.headers, ...dbHeaders },
+    });
+  }
+  async function mcpFetch(url, init) {
+    if (String(url) !== mcpUrl.href) throw Error("MCP endpoint changed.");
+    const response = await fetch(url, { ...init, redirect: "error" });
+    if (
+      response.ok &&
+      mcpDeployment &&
+      response.headers.get("X-Edge-Graph-MCP-Version") !== mcpDeployment
+    )
+      throw Error("Unexpected MCP deployment.");
+    return response;
+  }
+  if (dbDeployment) {
+    const health = await (await dbFetch("/health")).json();
+    if (!health.ready || health.deployment !== dbDeployment)
+      throw Error("Unexpected database deployment.");
+  }
   return {
     graph,
     owner: (await json(ownerFile)).OWNER_KEY,
-    mcpUrl: new URL(mcpUrl),
-    mcpHeaders: await access(mcpAccess),
-    dbFetch: (path, init) =>
-      fetch(new URL(path, dbUrl), {
-        ...init,
-        redirect: "error",
-        headers: { ...init?.headers, ...dbHeaders },
-      }),
+    mcpUrl,
+    mcpHeaders,
+    mcpFetch,
+    dbFetch,
     close: () => {},
   };
 }
