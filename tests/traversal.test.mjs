@@ -253,8 +253,11 @@ await test("path pages preserve a sparse prefix and resume past a branching pare
     vertices: [parent, "end"],
     edges: [parent, key],
   }));
-  const all = ok(await call(name, "pathPage", args));
+  const response = await call(name, "pathPage", args);
+  const all = ok(response);
   assert.deepEqual(all.items, expected);
+  // Start, parent scan, and a single continuation for the two-edge branch.
+  assert.ok(response.profile.sqlCalls <= 3, JSON.stringify(response.profile));
   assert.equal(all.work, 13);
   assert.equal(all.next, null);
   const first = ok(await call(name, "pathPage", { ...args, budget: 8 }));

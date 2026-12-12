@@ -6,7 +6,7 @@ import { traversalStep, walkSteps } from "./traversal";
 import { unconnectedEndpoints } from "./presence";
 
 type Rule = ReturnType<typeof direction> & { type: string };
-type Neighbor = EdgeCursor & { children?: EdgeCursor[] };
+type Neighbor = EdgeCursor & { children?: Iterator<EdgeCursor> };
 type Frame = { anchor: string; last: EdgeCursor | null; rows?: Iterator<Neighbor> };
 
 function position(value: unknown) {
@@ -53,7 +53,7 @@ function resume(
   return stack;
 }
 
-// Fetch an empty or singleton final hop with its parent, avoiding one query per dead end.
+// Read two final edges with each parent. Empty and singleton ranges need no further SQL.
 function leafProjection(parent: Rule, leaf: Rule) {
   return `, (SELECT json_group_array(json_array(peer,edge)) FROM (
     SELECT c.${leaf.other} AS peer, c.id AS edge FROM edges c
@@ -73,7 +73,6 @@ function* adjacent(
   const { anchor, other, type } = rule;
   const { last } = frame;
   const after = last ? ` AND (${other},id)>(?,?)` : "";
-  let branch: EdgeCursor | undefined;
   for (const row of db.stream(
     `SELECT ${other} AS peer, id${projection} FROM edges p
      WHERE ${anchor}=? AND type=?${after}
@@ -90,17 +89,21 @@ function* adjacent(
       continue;
     }
     const pairs: [string, string][] = JSON.parse(column(row.children));
-    if (pairs.length === 2) {
-      branch = cursor;
-      break;
-    }
-    yield { ...cursor, children: pairs.map(([vertex, edge]) => ({ vertex, edge })) };
+    yield { ...cursor, children: finalEdges(db, leaf, cursor.vertex, pairs, limit) };
   }
-  if (branch) {
-    // Stop probing on fan-out. Stream this branch and the remaining parents directly.
-    yield branch;
-    yield* adjacent(db, { anchor: frame.anchor, last: branch }, rule, limit);
-  }
+}
+
+function* finalEdges(
+  db: Store,
+  rule: Rule,
+  anchor: string,
+  pairs: [string, string][],
+  limit: number,
+): Generator<EdgeCursor> {
+  for (const [vertex, edge] of pairs) yield { vertex, edge };
+  if (pairs.length < 2) return;
+  const [vertex, edge] = pairs[1];
+  yield* adjacent(db, { anchor, last: { vertex, edge } }, rule, limit);
 }
 
 function openRange(db: Store, stack: Frame[], rules: Rule[], workLeft: number, slots: number) {
@@ -140,7 +143,7 @@ function scan(db: Store, rules: Rule[], stack: Frame[], limit: number, budget: n
       const { vertex, edge, children } = row.value;
       frame.last = { vertex, edge };
       if (stack.length === rules.length) items.push(currentPath(stack));
-      else stack.push({ anchor: vertex, last: null, rows: children?.values() });
+      else stack.push({ anchor: vertex, last: null, rows: children });
     }
   } finally {
     for (const frame of stack) frame.rows?.return?.();
