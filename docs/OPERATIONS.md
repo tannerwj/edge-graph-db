@@ -68,7 +68,7 @@ Use staging with a populated graph and active writers. Record the current deploy
 
 1. Deploy the database with its existing namespace and credentials. Verify `/ready` and run `vertexIds` and `relationshipPresence` with a scoped read grant against known data.
 2. Deploy the MCP Worker from the same revision with the intended graph, database binding and write setting. The MCP initialization response reports the software version in `serverInfo.version`. The `X-Edge-Graph-MCP-Version` response header identifies the Cloudflare deployment.
-3. List the tools with a read grant and run a known query. A read-only deployment exposes twelve read tools even to a writer. A write-enabled deployment with a valid signing secret exposes two additional tools to a writer. Preserve `PREVIEW_SECRET` to keep unexpired previews valid across compatible versions.
+3. List the tools with a read grant and run a known query. A read-only deployment exposes twelve read tools even to a writer. A write-enabled deployment with a valid signing secret exposes three additional tools to a writer. Check `transaction_status` with the reviewed arguments if an acknowledgement is lost. Preserve `PREVIEW_SECRET` to keep unexpired previews valid across compatible versions.
 4. To disable MCP editing, redeploy with `MCP_WRITES=0` and check the tool list using a write grant. If rolling back both Workers, roll back the MCP Worker first while the database still supports its operations. Check tool discovery and a graph query after each change.
 
 A graph write grant also permits direct writes through the database API. To remove that authority for a caller, revoke its grant. [MCP deployment and permissions](MCP.md)

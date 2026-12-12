@@ -32,15 +32,16 @@ The response contains the three edges, their peer vertices, the graph revision a
 | Explorer | Browse vertices and edges, inspect neighbors, run queries and edit a connected graph. |
 | HTTPS and CLI | Query from any HTTP client, commit an atomic batch, follow the change feed, export a fixed revision and restore it into a new graph. [API reference](docs/API.md) |
 | TypeScript Worker binding | Call the database through a private service binding with the same graph grants and revision checks. [Typed client](client/index.ts) |
-| Optional MCP Worker | Connect a client to one graph. Twelve read tools cover discovery, lookup, paths, ownership checks and changes. Write-enabled deployments add transaction preview and apply for callers with a write grant. [MCP setup and tool reference](docs/MCP.md) |
+| Optional MCP Worker | Connect a client to one graph. Twelve read tools cover discovery, lookup, paths, ownership checks and changes. Write-enabled deployments add preview, apply and receipt lookup for callers with a write grant. [MCP setup and tool reference](docs/MCP.md) |
 
-## What’s in 0.8.0
+## What’s in 0.9.0
 
-- **Inventory queries.** Filter by label and typed scalar property, then page through up to 100 matching vertex IDs per call. Batch-check a directed relationship for up to 64 IDs at one revision. The result distinguishes an absent vertex from an existing vertex with no matching edge.
-- **Dependency investigations.** Use a typed walk for distinct endpoints, a shortest-path query for one route, or a revision-pinned path page for evidence with every edge ID. The MCP guide and impact prompt support ownership investigations. Short paths can return up to 96 results per MCP call.
-- **Reviewed writes.** Preview up to eight ordered changes and inspect their before-and-after records. Pass the revision from the original read to catch intervening edits before review. Apply the signed preview once, and retry the same handle after a lost acknowledgement. [Preview and apply](docs/MCP.md#review-a-write)
+- **Investigate missing relationships.** Add `check` to a path query to find services without owners on the same page as the evidence. The [CLI](docs/API.md#page-through-matching-paths) can stream every page with a saved read grant.
+- **Recover from a lost response.** Use [`transaction_status`](docs/MCP.md#review-a-write) with the original reviewed batch to confirm a retained commit even after the preview expires. The check never applies a write.
+- **Inspect and edit a graph.** The explorer loads counts, records and permissions in one request. Preview an edit, review the proposed transaction and check its receipt without retyping the batch.
+- **Measure work per request.** The query profile includes SQL calls alongside rows read and written. Shortest-path searches batch ordered index scans. Bulk vertex writes share lookups and index updates.
 
-On a staged inventory of 768 services, an MCP client collected all 838 production dependency paths and identified 27 ownership gaps in 21 calls, down from 55. An inventory audit returned the same 256 IDs in three calls, down from 32. [Workload and measurements](docs/VERIFICATION.md#mcp-persona-workload)
+On the local [MCP persona workload](docs/VERIFICATION.md#mcp-persona-workload), an incident responder collected all 838 production paths across 768 services and identified 27 ownership gaps in nine calls, down from 21 with 0.8.0.
 
 ## Deploy in your account
 

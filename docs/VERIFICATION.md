@@ -54,16 +54,22 @@ The release manager read a controller before a second writer added a ticket. The
 
 Counts exclude setup, discovery and credential management. Result bytes measure the UTF-8 tool text. SQL reads include authorization on successful tool calls. The database omits row profiles on errors. Three final hosted runs produced the same incident and audit counts. These measurements cover scripted tasks on this inventory.
 
-### Local comparison of SQL reads
+### Version 0.9.0 comparison
 
-The local SDK client ran the `improved` workflow against freshly built Workers and empty SQLite storage on the same machine. The comparison used the same inventory and page sizes for both builds.
+The local SDK client ran against freshly built Workers and empty SQLite storage on the same machine. The first two columns use the same `improved` workflow. The last column uses `impact`, which asks for the ownership check on each two-hop page. All three returned the same evidence and ownership gaps.
 
-| Workflow | 0.8.0 (`06fb838`) | Revised queries and previews | Result in both runs |
-| --- | ---: | ---: | --- |
-| Incident responder | 2,602 | 1,804 | 838 paths, 768 services and 27 ownership gaps in 21 calls |
-| Inventory auditor | 715 | 715 | 256 matching IDs in three calls |
-| Release manager | 25 | 24 | Stale edit rejected, concurrent ticket preserved and receipt replayed in seven calls |
+| Measurement | 0.8.0 | 0.9.0 with separate checks | 0.9.0 with page checks |
+| --- | ---: | ---: | ---: |
+| Incident responder, calls | 21 | 21 | 9 |
+| Incident responder, result bytes | 122,135 | 122,396 | 88,926 |
+| Incident responder, SQL rows read | 2,602 | 1,783 | 1,744 |
+| Inventory auditor, SQL rows read in three calls | 715 | 712 | 712 |
+| Release manager, SQL rows read on successful calls in the seven-call workflow | 25 | 21 | 21 |
 
-The release workflow edits one vertex. The eight-vertex preview in [the API tests](../tests/hot-paths.test.mjs) exercises reuse across a full batch. Previewing eight unchanged vertices took 16 row reads, down from 24. These counts measure database work. Network and request latency depend on the deployment.
+The new workflow also checks the original receipt in one separate read-only call. This recovery check uses three row reads and zero writes. The release manager still verifies rejection of a stale preview, preservation of a concurrent ticket and idempotent replay.
 
-Run `npm run test:mcp` after installing the optional dependencies. To compare workflows locally with built bundles, run `node ops/mcp/personas/run.mjs baseline`, then repeat with `batch` and `improved`. Each local invocation starts with fresh storage. To exercise a dedicated staging pair, set `MCP_PERSONA_STAGING` to a private JSON configuration with `dbUrl`, `mcpUrl` (including `/mcp`), `graph`, and `ownerFile`. Optional `dbAccess` and `mcpAccess` point to the corresponding private Access credential files. The runner seeds an empty graph and updates the synthetic release controller on each run.
+The [local graph tests](../tests/hot-paths.test.mjs) cover larger batches. Previewing eight unchanged vertices took 16 row reads, down from 24. Inserting 128 vertices without labels or properties took 13 application SQL calls, down from 261. SQLite read 260 rows instead of 132, including temporary rows for the multi-row insert. Both versions wrote 388 rows. For previews and small edits the database inserts vertices individually to avoid that overhead. These counters measure database work. They do not predict network latency.
+
+Run `npm run test:mcp` after installing the optional dependencies. To compare workflows locally with built bundles, run `node ops/mcp/personas/run.mjs baseline`, then repeat with `batch`, `improved` and `impact`. Each local invocation starts with fresh storage.
+
+To exercise a dedicated staging pair, set `MCP_PERSONA_STAGING` to a private JSON configuration with `dbUrl` (HTTPS origin), `mcpUrl` (HTTPS URL ending in `/mcp`), `graph` and `ownerFile`. Each Worker name must end in `-staging`. Optional `dbAccess` and `mcpAccess` point to private Access credential files with the exact hostname in `domain` and credentials in `token.client_id` and `token.client_secret`. Set `dbDeployment` and `mcpDeployment` to check the expected Worker version IDs. The runner seeds an empty graph and updates the synthetic release controller on each run. Use a dedicated test inventory.

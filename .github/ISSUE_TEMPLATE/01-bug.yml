@@ -21,4 +21,4 @@ body:
     id: environment
     attributes:
       label: Version and environment
-      placeholder: e.g. 0.8.0, deployed with the Cloudflare button, HTTPS client
+      placeholder: e.g. 0.9.0, deployed with the Cloudflare button, HTTPS client
