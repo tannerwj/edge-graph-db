@@ -24,7 +24,7 @@ function capture(table: keyof typeof tables) {
 function discard(db: Store) {
   for (const name of Object.keys(tables)) {
     for (const event of ["INSERT", "UPDATE", "DELETE"])
-      db.sql.exec(`DROP TRIGGER backup_${name}_${event}`);
+      db.run(`DROP TRIGGER backup_${name}_${event}`);
     db.run("DELETE FROM backup_" + name);
   }
   db.run("DELETE FROM backup_slot");
@@ -64,7 +64,7 @@ function begin(db: Store, principal: string, key: string, slot: ReturnType<typeo
   }
   if (slot) discard(db);
   const state = { ...db.meta(), id: key, expiresAt: Date.now() + 3600_000 };
-  db.sql.exec(capture("vertices") + capture("edges"));
+  db.run(capture("vertices") + capture("edges"));
   db.run(
     "INSERT INTO backup_slot VALUES(1,?,?,?,?,?,?)",
     key,

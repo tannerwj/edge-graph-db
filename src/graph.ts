@@ -48,12 +48,8 @@ export function failure(error: unknown) {
     error: { code: "internal", message: "Graph operation failed." },
   };
 }
-function success(db: Store, payload: string, preflightReads = 0) {
-  return {
-    ok: true as const,
-    payload,
-    profile: { rowsRead: preflightReads + db.rowsRead, rowsWritten: db.rowsWritten },
-  };
+function success(db: Store, payload: string) {
+  return { ok: true as const, payload, profile: db.profile };
 }
 
 type Args = Record<string, unknown>;
@@ -143,7 +139,7 @@ export class Graph extends DurableObject<unknown> {
     authorize(preflight, principal, "beginBackup");
     if ((await this.ctx.storage.getAlarm()) === null)
       await this.ctx.storage.setAlarm(Date.now() + 3600_000);
-    return preflight.rowsRead;
+    return preflight.profile;
   }
   async alarm() {
     const next = this.ctx.storage.transactionSync(() =>
@@ -153,9 +149,9 @@ export class Graph extends DurableObject<unknown> {
   }
   async run(principal: string, op: string, a: Args, hash: string) {
     try {
-      const preflightReads = op === "beginBackup" ? await this.armBackup(principal) : 0;
+      const profile = op === "beginBackup" ? await this.armBackup(principal) : undefined;
       const snapshot = { ...this.snapshot };
-      const db = new Store(this.ctx.storage.sql, snapshot);
+      const db = new Store(this.ctx.storage.sql, snapshot, profile);
       if (principal === "example") {
         if (db.meta().revision === 0) {
           this.seedSample(db);
@@ -185,7 +181,7 @@ export class Graph extends DurableObject<unknown> {
         payload = JSON.stringify(result);
         this.pages.put(key, payload);
       }
-      return success(db, payload, preflightReads);
+      return success(db, payload);
     } catch (error) {
       return failure(error);
     }

@@ -30,26 +30,30 @@ function metadata(row: Row) {
 export type Snapshot = { meta?: ReturnType<typeof metadata> };
 
 export class Store {
-  rowsRead = 0;
-  rowsWritten = 0;
   constructor(
     readonly sql: SqlStorage,
     private readonly snapshot?: Snapshot,
+    readonly profile = { rowsRead: 0, rowsWritten: 0, sqlCalls: 0 },
   ) {}
+  get rowsRead() {
+    return this.profile.rowsRead;
+  }
   run(query: string, ...values: (string | number | null)[]) {
+    this.profile.sqlCalls++;
     const cursor = this.sql.exec(query, ...values);
     const rows = cursor.toArray();
-    this.rowsRead += cursor.rowsRead;
-    this.rowsWritten += cursor.rowsWritten;
+    this.profile.rowsRead += cursor.rowsRead;
+    this.profile.rowsWritten += cursor.rowsWritten;
     return rows;
   }
   *stream(query: string, ...values: (string | number | null)[]) {
+    this.profile.sqlCalls++;
     const cursor = this.sql.exec(query, ...values);
     try {
       yield* cursor;
     } finally {
-      this.rowsRead += cursor.rowsRead;
-      this.rowsWritten += cursor.rowsWritten;
+      this.profile.rowsRead += cursor.rowsRead;
+      this.profile.rowsWritten += cursor.rowsWritten;
     }
   }
   meta() {

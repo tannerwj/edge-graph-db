@@ -354,3 +354,32 @@ await test("endpoint checks span several SQL batches without changing page order
   assert.equal(result.items.length, ids.length);
   assert.equal(result.next, null);
 });
+
+await test("shortest paths batch ordered parents and still stop at first discovery", async () => {
+  const name = graph + "-wide";
+  const peers = Array.from({ length: 65 }, (_, i) => "v" + String(i).padStart(2, "0"));
+  const operations = [
+    ...["root", "end", ...peers].map(put),
+    ...peers.map((key) => link("root-" + key, "root", key)),
+    ...peers.map((key) => link("leaf-" + key, key, key)),
+    link("find", peers[63], "end"),
+    link("also", peers[64], "end"),
+  ];
+  for (let i = 0; i < operations.length; i += 100)
+    ok(
+      await call(name, "transact", {
+        requestId: "seed-" + i,
+        operations: operations.slice(i, i + 100),
+      }),
+    );
+  const args = { id: "root", target: "end", depth: 2, type: "USES", budget: 129 };
+  const result = await call(name, "traverse", args);
+  assert.deepEqual(ok(result).path, ["root", "v63", "end"]);
+  assert.equal(result.result.expanded, 129);
+  const failed = await call(name, "traverse", { ...args, budget: 128 });
+  assert.equal(failed.status, 422);
+  assert.equal(failed.error.details.expanded, 129);
+  // One start check, one initial expansion and sixteen four-parent batches.
+  assert.ok(result.profile.sqlCalls <= 18, JSON.stringify(result.profile));
+  assert.ok(result.profile.rowsRead <= 195, JSON.stringify(result.profile));
+});

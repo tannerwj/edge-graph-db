@@ -41,7 +41,7 @@ type ErrorReply = {
   error: { code: string; message: string; details?: TraversalProfile };
 };
 export type Reply<T> =
-  | { ok: true; result: T; profile: { rowsRead: number; rowsWritten: number } }
+  | { ok: true; result: T; profile: { rowsRead: number; rowsWritten: number; sqlCalls: number } }
   | ErrorReply;
 type Op<A, R> = { args: A; result: R };
 type FixedBackup = {
