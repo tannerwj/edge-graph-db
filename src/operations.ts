@@ -22,6 +22,7 @@ const access = {
   overview: "grant",
   capabilities: "grant",
   preview: "write",
+  transactionStatus: "write",
   transact: "write",
   beginBackup: "write",
   backupStatus: "write",

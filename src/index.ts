@@ -53,7 +53,10 @@ export default class EdgeGraph extends WorkerEntrypoint<Env> {
       const normalized = canonical(args);
       if (new TextEncoder().encode(normalized).length > 256 * 1024)
         throw new Fault(413, "too_large", "Request exceeds 256 KiB.");
-      const hash = operation === "transact" ? await digest(normalized) : "";
+      const hash =
+        operation === "transact" || operation === "transactionStatus"
+          ? await digest(normalized)
+          : "";
       const answer = await this.env.GRAPHS.getByName(graph).run(principal, operation, args, hash);
       if (!answer.ok) return answer;
       const result = record(JSON.parse(answer.payload));

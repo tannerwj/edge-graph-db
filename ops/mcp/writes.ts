@@ -38,10 +38,17 @@ const previewTool = {
   annotations: readOnly,
 };
 
+const reviewedBatch = z.strictObject({ preview: handle, operations: batch });
+const statusTool = {
+  description:
+    "Check whether this exact reviewed batch committed, even after preview expiry. Use the original grant. Unknown means no retained receipt. Check changes before retrying.",
+  inputSchema: reviewedBatch,
+  annotations: readOnly,
+};
 const applyTool = {
   description:
     "Commit the exact reviewed operations at the preview revision. Retry an uncertain response using the identical handle, credential and operations before expiry.",
-  inputSchema: z.strictObject({ preview: handle, operations: batch }),
+  inputSchema: reviewedBatch,
   annotations: {
     readOnlyHint: false,
     destructiveHint: true,
@@ -80,23 +87,31 @@ export function registerWrites(server: McpServer, call: Call, reviewer: Reviewer
     return reply({ ...answer, preview: { ...plan, signature } });
   });
 
-  server.registerTool("apply_transaction", applyTool, async ({ preview, operations }) => {
+  async function reviewed(
+    operation: "transact" | "transactionStatus",
+    { preview, operations }: z.infer<typeof reviewedBatch>,
+  ) {
     const { signature, ...plan } = preview;
     const expected = sign(reviewer, plan, operations);
     if (!timingSafeEqual(expected, Buffer.from(signature, "hex")))
       return reply({
         error: { code: "invalid_preview", message: "Preview does not match this grant or batch." },
       });
-    if (Date.now() >= plan.expires)
+    if (operation === "transact" && Date.now() >= plan.expires)
       return reply({
         error: { code: "expired_preview", message: "Check changes before making a new preview." },
       });
     return reply(
-      await call("transact", {
+      await call(operation, {
         operations,
         ifRevision: plan.revision,
         requestId: plan.requestId,
       }),
     );
-  });
+  }
+
+  server.registerTool("apply_transaction", applyTool, (args) => reviewed("transact", args));
+  server.registerTool("transaction_status", statusTool, (args) =>
+    reviewed("transactionStatus", args),
+  );
 }

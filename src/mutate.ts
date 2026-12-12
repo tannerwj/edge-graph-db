@@ -131,31 +131,46 @@ export function apply(db: Store, operations: unknown[], initialVertices?: Map<st
   writeEdges(db, batch);
   return events;
 }
-export function transact(
-  db: Store,
-  principal: string,
-  args: Record<string, unknown>,
-  hash: string,
-) {
+function lookupBatch(db: Store, principal: string, args: Record<string, unknown>, hash: string) {
   const key = id(args.requestId, "requestId");
   const prior = db.run(
     "SELECT digest,revision FROM receipts WHERE principal=? AND key=?",
     principal,
     key,
   )[0];
-  if (prior) {
-    if (prior.digest !== hash) conflict("This request ID belongs to a different transaction.");
-    return { revision: Number(prior.revision), replayed: true };
-  }
+  if (prior && prior.digest !== hash)
+    conflict("This request ID belongs to a different transaction.");
   if (!Array.isArray(args.operations) || !args.operations.length || args.operations.length > 128)
     invalid("Send 1–128 ordered operations.");
+  return { key, operations: args.operations, prior: prior ? Number(prior.revision) : undefined };
+}
+
+// A miss can also mean the receipt aged out. Never infer that the batch failed.
+export function transactionStatus(
+  db: Store,
+  principal: string,
+  args: Record<string, unknown>,
+  hash: string,
+) {
+  const { prior } = lookupBatch(db, principal, args, hash);
+  return prior === undefined ? { state: "unknown" } : { state: "committed", revision: prior };
+}
+
+export function transact(
+  db: Store,
+  principal: string,
+  args: Record<string, unknown>,
+  hash: string,
+) {
+  const { key, operations, prior } = lookupBatch(db, principal, args, hash);
+  if (prior !== undefined) return { revision: prior, replayed: true };
   const revision = db.meta().revision + 1;
   if (
     args.ifRevision !== undefined &&
     integer(args.ifRevision, 0, Number.MAX_SAFE_INTEGER, "ifRevision") !== revision - 1
   )
     conflict("Graph revision changed.");
-  const events = apply(db, args.operations);
+  const events = apply(db, operations);
   db.advance(revision);
   db.run("INSERT INTO receipts VALUES(?,?,?,?)", principal, key, hash, revision);
   db.run("INSERT INTO changes VALUES(?,?)", revision, JSON.stringify(events));

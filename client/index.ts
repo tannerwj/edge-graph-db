@@ -133,6 +133,7 @@ interface Operations {
       after: { vertices: (Vertex | null)[]; edges: (Edge | null)[] };
     }
   >;
+  transactionStatus: Op<Batch, { state: "unknown" } | { state: "committed"; revision: number }>;
   transact: Op<Batch, { revision: number; replayed: boolean }>;
   changes: Op<
     { since?: number; limit?: number },

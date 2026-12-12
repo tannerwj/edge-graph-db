@@ -179,3 +179,33 @@ await test("overview returns one revision and keeps the role scoped on a warm gr
   await call(graph, "revokeKey", { id: reader.id });
   assert.equal((await overview(reader.token)).status, 403);
 });
+
+await test("transaction status checks the exact batch and caller without committing it", async () => {
+  const graph = "receipt-" + crypto.randomUUID();
+  const issue = async (role) => (await call(graph, "issueKey", { role, name: role })).result;
+  const writer = await issue("write");
+  const other = await issue("write");
+  const reader = await issue("read");
+  const batch = { requestId: "install", ifRevision: 0, operations: [v("candidate")] };
+  const status = (body = batch, token = writer.token) =>
+    call(graph, "transactionStatus", body, token);
+  assert.deepEqual((await status()).result, { state: "unknown" });
+  assert.equal((await status({ requestId: batch.requestId })).status, 400);
+  assert.equal((await call(graph, "stats")).result.revision, 0);
+  assert.equal((await call(graph, "transact", batch, writer.token)).result.revision, 1);
+  await call(graph, "transact", { requestId: "later", operations: [v("next")] });
+  const receipt = await status({
+    operations: batch.operations,
+    ifRevision: 0,
+    requestId: "install",
+  });
+  assert.deepEqual(receipt.result, { state: "committed", revision: 1 });
+  assert.equal(receipt.profile.rowsWritten, 0);
+  assert.equal((await status({ ...batch, operations: [v("other")] })).status, 409);
+  assert.equal((await status({ ...batch, ifRevision: 1 })).status, 409);
+  assert.deepEqual((await status(batch, other.token)).result, { state: "unknown" });
+  assert.equal((await status(batch, reader.token)).status, 403);
+  assert.equal((await call(graph, "stats")).result.revision, 2);
+  await call(graph, "revokeKey", { id: writer.id });
+  assert.equal((await status()).status, 403);
+});

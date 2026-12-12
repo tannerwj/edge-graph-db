@@ -222,7 +222,16 @@ async function release(client, concurrent) {
   assert.equal(replay.result.revision, applied.result.revision);
   const final = await read();
   assert.deepEqual(final.items[0].properties, { ...original.items[0].properties, ticket, track });
-  return { ...counts, stalePreviewIssued, preservedConcurrentEdit: true };
+  const result = { ...counts, stalePreviewIssued, preservedConcurrentEdit: true };
+  if (inline) {
+    // Count lost-response recovery separately from the seven-call release.
+    const recovery = measure(client);
+    const status = await recovery.call("transaction_status", { operations, preview });
+    assert.deepEqual(status.result, { state: "committed", revision: applied.result.revision });
+    assert.equal(status.profile.rowsWritten, 0);
+    result.recovery = recovery.counts;
+  }
+  return result;
 }
 
 try {

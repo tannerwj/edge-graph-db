@@ -17,7 +17,7 @@ const readOps = [
 
 export function operationsFor(role) {
   const ops = [...readOps];
-  if (role === "write" || role === "owner") ops.push("preview", "transact");
+  if (role === "write" || role === "owner") ops.push("preview", "transact", "transactionStatus");
   if (role === "owner") ops.push("keys", "issueKey", "revokeKey");
   return ops;
 }

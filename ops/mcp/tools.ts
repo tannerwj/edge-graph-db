@@ -11,7 +11,7 @@ export type Env = {
   MCP_WRITES?: string;
   PREVIEW_SECRET?: string;
 };
-type Operation = Query | "preview" | "transact";
+type Operation = Query | "preview" | "transact" | "transactionStatus";
 export type Call = (
   operation: Operation,
   args: Record<string, unknown>,

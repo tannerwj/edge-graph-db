@@ -138,7 +138,10 @@ function resetPage() {
 }
 function defaults(op) {
   resetPage();
-  const args = defaultArgs(op, snapshot, $("vertex").value);
+  const args =
+    op === "transactionStatus"
+      ? (session.lastBatch ?? {})
+      : defaultArgs(op, snapshot, $("vertex").value);
   $("args").value = JSON.stringify(args, null, 2);
 }
 async function call(op, args, connection = session) {
@@ -299,6 +302,8 @@ async function runQuery(e) {
   const op = $("operation").value;
   try {
     const args = JSON.parse($("args").value);
+    // Keep the exact request for recovery only while this connection is open.
+    if (op === "transact") session.lastBatch = args;
     const r = await call(op, args);
     if (generation !== queryGeneration) return;
     if (
@@ -315,6 +320,8 @@ async function runQuery(e) {
     showHops(r.result);
     text("result", JSON.stringify(r, null, 2));
     if (op === "transact") {
+      $("operation").value = "transactionStatus";
+      defaults("transactionStatus");
       // The commit already succeeded. Keep its receipt if refreshing the view fails.
       await refresh().catch((error) =>
         text("summary", "Committed. Refresh failed. " + error.message),
@@ -324,6 +331,12 @@ async function runQuery(e) {
     if (generation !== queryGeneration) return;
     if (session && [401, 403].includes(err.status)) {
       disconnect("Access ended. Connect again with a valid key.");
+      return;
+    }
+    if (op === "transact" && (err instanceof TypeError || err.status >= 500)) {
+      $("operation").value = "transactionStatus";
+      defaults("transactionStatus");
+      text("result", "Commit unconfirmed. Run query to check the receipt before retrying.");
       return;
     }
     showHops(err.details);

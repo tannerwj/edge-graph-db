@@ -130,8 +130,31 @@ try {
     assert.equal(await page.locator("#vertex-count").innerText(), "0");
     await page.getByRole("button", { name: "Run query" }).click();
     await page.waitForFunction(() => document.querySelector("#vertex-count").textContent === "1");
+    assert.equal(await page.locator("#operation").inputValue(), "transactionStatus");
+    assert.deepEqual(JSON.parse(await page.locator("#args").inputValue()), prepared);
+    await page.getByRole("button", { name: "Run query" }).click();
+    await page.locator("#result").filter({ hasText: '"state": "committed"' }).waitFor();
+    if (width === 1280 && !Object.keys(access).length) {
+      await page.selectOption("#operation", "transact");
+      await page.route(
+        "**/transact",
+        async (route) => {
+          const response = await route.fetch();
+          assert.equal(response.status(), 200);
+          await route.abort();
+        },
+        { times: 1 },
+      );
+      await page.getByRole("button", { name: "Run query" }).click();
+      await page.locator("#result").filter({ hasText: "Commit unconfirmed" }).waitFor();
+      assert.equal(await page.locator("#operation").inputValue(), "transactionStatus");
+      await page.getByRole("button", { name: "Run query" }).click();
+      await page.locator("#result").filter({ hasText: '"state": "committed"' }).waitFor();
+      assert.equal((await call(graph, "stats")).result.revision, 2);
+    }
     await disconnect.click();
     await connect.waitFor();
+    assert.doesNotMatch(await page.locator("#args").inputValue(), /my-service/);
     const reader = (await call(graph, "issueKey", { role: "read", name: "browser" })).result;
     try {
       await connect.click();
@@ -140,7 +163,14 @@ try {
       await page.getByRole("button", { name: "Connect", exact: true }).click();
       await disconnect.waitFor();
       assert.equal(await page.locator("#scope").innerText(), "Read only");
-      for (const op of ["preview", "transact", "issueKey", "revokeKey", "keys"])
+      for (const op of [
+        "preview",
+        "transact",
+        "transactionStatus",
+        "issueKey",
+        "revokeKey",
+        "keys",
+      ])
         assert.equal(await page.locator(`#operation option[value="${op}"]`).count(), 0);
       assert.equal(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

@@ -9,7 +9,7 @@ import { example } from "./example";
 import { DurableObject } from "cloudflare:workers";
 import { authorize, issue } from "./access";
 import { Fault, id, invalid } from "./input";
-import { transact } from "./mutate";
+import { transact, transactionStatus } from "./mutate";
 import { BudgetExceeded, traverse, walk } from "./traversal";
 import { changes, get, list, neighbors, overview, pageLimit } from "./query";
 import { schema, Store, type Snapshot } from "./store";
@@ -82,6 +82,8 @@ function execute(
       return list(db, a, "vertices");
     case "edges":
       return list(db, a, "edges");
+    case "transactionStatus":
+      return transactionStatus(db, principal, a, hash);
     case "transact":
       return transact(db, principal, a, hash);
     case "issueKey":
