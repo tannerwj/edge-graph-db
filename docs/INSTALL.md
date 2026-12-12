@@ -1,5 +1,25 @@
 # Install and connect
 
+For a quick start, use the dashboard. To install a specific version, use the release archive and CLI.
+
+## Verify a release archive
+
+Download the versioned `edge-graph-db-0.9.0.tar.gz` and `SHA256SUMS` assets from the same [GitHub release](https://github.com/tannerwj/edge-graph-db/releases). The checksum covers the named asset. GitHub generates its own source archives separately.
+
+```sh
+shasum -a 256 -c SHA256SUMS
+```
+
+Continue only if the archive reports `OK`. On Linux you can also use `sha256sum -c SHA256SUMS`. Extract the verified file into a fresh directory.
+
+```sh
+tar -xzf edge-graph-db-0.9.0.tar.gz
+cd edge-graph-db-0.9.0
+npm ci
+```
+
+To try the explorer locally, run `node scripts/setup.mjs` and `npm run dev`. Open the URL printed by the CLI. Local use requires no Cloudflare account.
+
 ## Cloudflare dashboard
 
 The deploy button imports this repository into your Git account and deploys the Worker, explorer assets and a SQLite Durable Object namespace. Choose a new Worker name for a fresh installation. The core database requires neither an external database nor a custom domain. Enable the workers.dev subdomain in your account if Cloudflare prompts for it.
@@ -8,17 +28,23 @@ Generate two independent secrets using `openssl rand -hex 32` twice. Save the va
 
 ## Install with the CLI
 
-Use Node 24. Run `npm ci` before the commands below. Create a personal Cloudflare CLI profile once, then bind the checkout to that profile and verify the account.
+Use Node 24. Run `npm ci` in the source directory if you have not already done so. For an upgrade, first restore your existing ignored configuration under `.local/` from your password manager and confirm the target Worker name. Running setup in a fresh directory generates new credentials. Create a personal Cloudflare CLI profile once, then bind the checkout to that profile and verify the account.
 
 ```sh
 npm exec -- cf auth create personal
 npm exec -- cf auth activate personal "$(pwd -P)"
 npm exec -- cf auth whoami
 node scripts/setup.mjs YOUR_CLOUDFLARE_ACCOUNT_ID
+npm run deploy -- staging --dry-run
+```
+
+The dry run checks the pinned account, runs the project checks and builds the Worker without uploading it. Confirm the printed Worker name and SQLite binding. Set `GRAPH_WORKER_NAME` before the dry run to change the default base name, `edge-graph-db`. Keep the same setting for deployment.
+
+```sh
 npm run deploy -- staging
 ```
 
-For production, run `npm run deploy -- production`. Set `GRAPH_WORKER_NAME` before both deployments to choose a different base name. Staging appends `-staging`. Each environment has its own keys and storage. The release script verifies the account, checks the build and SQLite binding, and deploys the inspected output. Back up the generated keys under `.local/` in your password manager.
+For production, run `npm run deploy -- production`. Staging appends `-staging`. Each environment has its own keys and storage. The release script verifies the account, checks the build and SQLite binding, and deploys the inspected output. Back up the generated keys under `.local/` in your password manager.
 
 ## Your first relationship
 

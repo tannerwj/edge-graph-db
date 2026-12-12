@@ -6,7 +6,7 @@ Edge Graph is a self-hosted property graph database for Cloudflare. Store entiti
 
 ## Try the dependency graph
 
-With Node 24 and npm installed, run these commands from a checkout.
+Use Node 24 and npm. Start from a checkout or a [verified source archive](docs/INSTALL.md#verify-a-release-archive).
 
 ```sh
 npm ci
@@ -42,6 +42,8 @@ The response contains the three edges, their peer vertices, the graph revision a
 - **Measure work per request.** The query profile includes SQL calls alongside rows read and written. Shortest-path searches batch ordered index scans. Bulk vertex writes share lookups and index updates.
 
 On the hosted staging [MCP persona workload](docs/VERIFICATION.md#mcp-persona-workload), an incident responder collected all 838 production paths across 768 services and identified 27 ownership gaps in nine calls, down from 21 with 0.8.0.
+
+[Release notes and upgrade guidance](CHANGELOG.md) · [Download releases](https://github.com/tannerwj/edge-graph-db/releases)
 
 ## Deploy in your account
 

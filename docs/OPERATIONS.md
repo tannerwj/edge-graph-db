@@ -6,7 +6,7 @@ Compare the software version to `GET /health`’s `version` field and the Cloudf
 
 ## Export and restore
 
-Set `GRAPH_URL` to the Worker origin. Supply an owner or graph-scoped key with `GRAPH_KEY`, or set `GRAPH_KEY_FILE` to a private JSON file with an `OWNER_KEY` field. Keep backups outside your source tree or under the ignored `.local/` directory.
+Set `GRAPH_URL` to the Worker origin. Supply an owner or graph-scoped key with `GRAPH_KEY`, or set `GRAPH_KEY_FILE` to a private JSON file containing a saved `issueKey` result or an `OWNER_KEY` field. Keep backups outside your source tree or under the ignored `.local/` directory.
 
 ```sh
 npm run graph -- export inventory .local/inventory.json --fixed
