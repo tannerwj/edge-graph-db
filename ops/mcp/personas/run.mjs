@@ -190,6 +190,10 @@ async function release(client, concurrent) {
     other = measure(concurrent).call;
   const read = async () => (await call("get_entities", { ids: [releaseId] })).result;
   const original = await read();
+  const controller = original.items[0];
+  assert.deepEqual(controller.labels, ["Controller"], "Expected the synthetic controller");
+  assert.equal(controller.properties.operator, "platform");
+  assert.ok(["stable", "canary"].includes(controller.properties.track));
   const ticket = randomUUID();
   await commit(other, replace(original.items[0], { ticket }));
   const track = original.items[0].properties.track === "stable" ? "canary" : "stable";
@@ -229,6 +233,7 @@ async function release(client, concurrent) {
     const status = await recovery.call("transaction_status", { operations, preview });
     assert.deepEqual(status.result, { state: "committed", revision: applied.result.revision });
     assert.equal(status.profile.rowsWritten, 0);
+    await other("transaction_status", { operations, preview }, "invalid_preview");
     result.recovery = recovery.counts;
   }
   return result;
@@ -281,14 +286,35 @@ try {
     assert.equal(response.result.items.length, 32);
     assert.ok(response.result.next);
   }
+  // Keep an investigation open while the two release operators edit the graph.
+  // These checks run outside the measured workflows.
+  const observer = measure(reader);
+  const query = { id: packageId, steps, check: { type: "OWNED_BY" }, limit: 4 };
+  const first = inline ? (await observer.call("path_page", query)).result : null;
+  const findings = await incident(reader);
+  const inventory = await audit(auditor);
+  const deployment = await release(writer, operator);
+  if (first) {
+    assert.ok(first.next);
+    await observer.call(
+      "path_page",
+      { ...query, after: first.next, revision: first.revision },
+      "conflict",
+    );
+    const restarted = (await observer.call("path_page", query)).result;
+    assert.equal(restarted.revision, first.revision + 2);
+    assert.deepEqual(restarted.items, first.items);
+    assert.deepEqual(restarted.unconnected, first.unconnected);
+  }
   console.log(
     JSON.stringify({
       mode,
       vertices: stats.vertices,
       edges: stats.edges,
-      incident: await incident(reader),
-      audit: await audit(auditor),
-      release: await release(writer, operator),
+      incident: findings,
+      audit: inventory,
+      release: deployment,
+      ...(first && { staleCursorRejected: true, crossGrantReceiptRejected: true }),
     }),
   );
 } finally {

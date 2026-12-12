@@ -51,6 +51,11 @@ try {
   await worker.dispose();
   worker = new Miniflare(config);
   const recovered = client((await worker.ready).origin, graph, key.token);
+  assert.deepEqual(await recovered("transactionStatus", change), {
+    state: "committed",
+    revision: 2,
+  });
+  assert.deepEqual(await recovered("transactionStatus", seed), { state: "committed", revision: 1 });
   const replay = await recovered("transact", change);
   assert.equal(replay.revision, 2);
   const live = await recovered("find", { label: "Service", property: "region", value: "east" });

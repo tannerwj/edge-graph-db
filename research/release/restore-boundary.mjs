@@ -54,10 +54,18 @@ async function fixture(file) {
 async function worker(mode, file) {
   const call = client(process.env.GRAPH_URL, "boundary", process.env.GRAPH_KEY);
   const writes = [];
+  const first = [];
   const result = await restoreFile(async (op, args) => {
     const r = await call(op, args);
     if (op === "transact") {
       writes.push(args.ifRevision);
+      if (r.revision <= 2) first.push(structuredClone(args));
+      if (mode === "interrupt" && r.revision === 4096)
+        assert.deepEqual(await call("transactionStatus", first[0]), {
+          state: "committed",
+          revision: 1,
+        });
+      if (r.revision === 2) process.send({ first });
       if (mode === "interrupt" && args.ifRevision === 4096) process.kill(process.pid, "SIGKILL");
     }
     return r;
@@ -96,6 +104,12 @@ async function run() {
       if (mode === "interrupt") {
         assert.equal(signal, "SIGKILL");
         assert.equal((await call("stats", {})).revision, 4097);
+        // Receipt pruning must expire exactly the oldest commit.
+        assert.deepEqual(await call("transactionStatus", report.first[0]), { state: "unknown" });
+        assert.deepEqual(await call("transactionStatus", report.first[1]), {
+          state: "committed",
+          revision: 2,
+        });
       } else {
         assert.equal(code, 0);
         assert.deepEqual(report.writes, [4096, 4097]);
