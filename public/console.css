@@ -74,6 +74,7 @@ main {
   gap: 14px;
 }
 h1 {
+  overflow-wrap: anywhere;
   font-size: clamp(30px, 4.3vw, 56px);
   line-height: 1.1;
   letter-spacing: -0.07em;
@@ -188,6 +189,7 @@ textarea:focus-visible {
   margin: 4px 0 12px;
 }
 #details {
+  overflow-wrap: anywhere;
   max-height: 250px;
   overflow: auto;
 }
@@ -277,3 +279,5 @@ dialog label {
 #hop-profile { margin-top: 1rem; overflow-wrap: anywhere; }
 #hop-profile h3, #hop-profile p { margin: .5rem 0; }
 #hop-list { padding-inline-start: 2rem; }
+
+#prepare, #next-page { margin: 12px 20px; }

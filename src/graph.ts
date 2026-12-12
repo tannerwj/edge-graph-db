@@ -11,7 +11,7 @@ import { authorize, issue } from "./access";
 import { Fault, id, invalid } from "./input";
 import { transact } from "./mutate";
 import { BudgetExceeded, traverse, walk } from "./traversal";
-import { changes, exampleSnapshot, get, list, neighbors } from "./query";
+import { changes, get, list, neighbors, overview, pageLimit } from "./query";
 import { schema, Store, type Snapshot } from "./store";
 
 export function failure(error: unknown) {
@@ -48,6 +48,14 @@ export function failure(error: unknown) {
     error: { code: "internal", message: "Graph operation failed." },
   };
 }
+function success(db: Store, payload: string, preflightReads = 0) {
+  return {
+    ok: true as const,
+    payload,
+    profile: { rowsRead: preflightReads + db.rowsRead, rowsWritten: db.rowsWritten },
+  };
+}
+
 type Args = Record<string, unknown>;
 const queries = new Map<string, (db: Store, args: Args) => Record<string, unknown>>([
   ["relationshipPresence", relationshipPresence],
@@ -115,9 +123,20 @@ export class Graph extends DurableObject<unknown> {
     if (this.sampleJson !== undefined) return this.sampleJson;
     const snapshot = { ...this.snapshot };
     const db = new Store(this.ctx.storage.sql, snapshot);
-    this.sampleJson = JSON.stringify(exampleSnapshot(db, () => this.seedSample(db)));
+    if (db.meta().revision === 0) this.seedSample(db);
+    this.sampleJson = JSON.stringify(overview(db, 50));
     this.snapshot = snapshot;
     return this.sampleJson;
+  }
+  private overview(db: Store, role: string, args: Args) {
+    const limit = pageLimit(args);
+    const key = `overview:${role}:${limit}`;
+    let payload = this.pages.get(key);
+    if (payload === undefined) {
+      payload = JSON.stringify({ role, ...overview(db, limit) });
+      this.pages.put(key, payload);
+    }
+    return success(db, payload);
   }
   private async armBackup(principal: string) {
     const preflight = new Store(this.ctx.storage.sql);
@@ -144,16 +163,12 @@ export class Graph extends DurableObject<unknown> {
         }
       } else {
         const role = authorize(db, principal, op);
-        if (op === "capabilities" || op === "preview") {
-          const result = op === "preview" ? preview(this.ctx.storage, db, a) : { role };
-          return {
-            ok: true as const,
-            payload: JSON.stringify(result),
-            profile: {
-              rowsRead: db.rowsRead,
-              rowsWritten: db.rowsWritten,
-            },
-          };
+        if (op === "capabilities") return success(db, JSON.stringify({ role }));
+        if (op === "preview") return success(db, JSON.stringify(preview(this.ctx.storage, db, a)));
+        if (op === "overview") {
+          const result = this.overview(db, role, a);
+          this.snapshot = snapshot;
+          return result;
         }
       }
       if (op === "issueKey" && Number(db.run("SELECT count(*) AS n FROM grants")[0].n) >= 100)
@@ -170,11 +185,7 @@ export class Graph extends DurableObject<unknown> {
         payload = JSON.stringify(result);
         this.pages.put(key, payload);
       }
-      return {
-        ok: true as const,
-        payload,
-        profile: { rowsRead: preflightReads + db.rowsRead, rowsWritten: db.rowsWritten },
-      };
+      return success(db, payload, preflightReads);
     } catch (error) {
       return failure(error);
     }

@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { base, testKey, access } from "./support.mjs";
+import { base, testKey, access, call } from "./support.mjs";
 const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL || "chrome",
   headless: true,
@@ -42,16 +42,14 @@ try {
     await page.locator("#result").filter({ hasText: "Expansion budget exceeded" }).waitFor();
     await profile.getByText("Edges examined 2 · Budget 1").waitFor();
     await page.selectOption("#operation", "pathPage");
-    await page
-      .locator("#args")
-      .fill(
-        JSON.stringify({
-          id: "checkout",
-          steps: [{ type: "DEPENDS_ON" }, { type: "DEPENDS_ON" }],
-          budget: 1,
-          limit: 1,
-        }),
-      );
+    await page.locator("#args").fill(
+      JSON.stringify({
+        id: "checkout",
+        steps: [{ type: "DEPENDS_ON" }, { type: "DEPENDS_ON" }],
+        budget: 1,
+        limit: 1,
+      }),
+    );
     await page.getByRole("button", { name: "Run query" }).click();
     const advance = page.getByRole("button", { name: "Next page" });
     await advance.waitFor();
@@ -88,17 +86,82 @@ try {
     await page.waitForFunction(
       () => JSON.parse(document.querySelector("#result").textContent).result.items.length === 5,
     );
-    await page.getByRole("button", { name: "Connect graph" }).click();
-    await page.locator("#graph").fill("browser-" + crypto.randomUUID());
+    await page.selectOption("#operation", "vertexIds");
+    await page.locator("#args").fill(JSON.stringify({ label: "Service", limit: 1 }));
+    await page.getByRole("button", { name: "Run query" }).click();
+    await next.waitFor();
+    await next.click();
+    await page.waitForFunction(
+      () =>
+        JSON.parse(document.querySelector("#result").textContent).result.items[0] === "checkout",
+    );
+    await page.selectOption("#operation", "relationshipPresence");
+    await page.getByRole("button", { name: "Run query" }).click();
+    await page.locator("#result").filter({ hasText: "unconnected" }).waitFor();
+    const graph = "browser-" + crypto.randomUUID();
+    const connect = page.getByRole("button", { name: "Connect graph" });
+    const disconnect = page.getByRole("button", { name: "Disconnect" });
+    await connect.click();
+    await page.locator("#key").fill("cancelled");
+    await page.keyboard.press("Escape");
+    await connect.click();
+    assert.equal(await page.locator("#key").inputValue(), "");
+    await page.locator("#graph").fill(graph);
     await page.locator("#key").fill("incorrect");
     await page.getByRole("button", { name: "Connect", exact: true }).click();
     await page.locator("#login-error").filter({ hasText: "credential" }).waitFor();
+    const privateCalls = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/v1/graphs/")) privateCalls.push(path.split("/").at(-1));
+    });
     await page.locator("#key").fill(testKey());
     await page.getByRole("button", { name: "Connect", exact: true }).click();
-    await page.getByRole("button", { name: "Disconnect" }).waitFor();
-    await page.selectOption("#operation", "transact");
+    await disconnect.waitFor();
+    assert.deepEqual(privateCalls, ["overview"]);
+    assert.equal(await page.locator("#scope").innerText(), "Owner");
+    await page.selectOption("#operation", "preview");
+    await page.getByRole("button", { name: "Run query" }).click();
+    await page.getByRole("button", { name: "Prepare transaction" }).click();
+    assert.equal(await page.locator("#operation").inputValue(), "transact");
+    const prepared = JSON.parse(await page.locator("#args").inputValue());
+    assert.equal(prepared.ifRevision, 0);
+    assert.equal(prepared.operations[0].id, "my-service");
+    assert.equal(await page.locator("#vertex-count").innerText(), "0");
     await page.getByRole("button", { name: "Run query" }).click();
     await page.waitForFunction(() => document.querySelector("#vertex-count").textContent === "1");
+    await disconnect.click();
+    await connect.waitFor();
+    const reader = (await call(graph, "issueKey", { role: "read", name: "browser" })).result;
+    try {
+      await connect.click();
+      await page.locator("#graph").fill(graph);
+      await page.locator("#key").fill(reader.token);
+      await page.getByRole("button", { name: "Connect", exact: true }).click();
+      await disconnect.waitFor();
+      assert.equal(await page.locator("#scope").innerText(), "Read only");
+      for (const op of ["preview", "transact", "issueKey", "revokeKey", "keys"])
+        assert.equal(await page.locator(`#operation option[value="${op}"]`).count(), 0);
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        true,
+      );
+      if (width === 1280 && !Object.keys(access).length) await disconnectDuringRefresh(page, graph);
+      else {
+        await call(graph, "revokeKey", { id: reader.id });
+        await page.getByRole("button", { name: "Refresh" }).click();
+        await connect.waitFor();
+        await page.locator("#result").filter({ hasText: "Access ended" }).waitFor();
+        assert.doesNotMatch(await page.locator("#details").innerText(), /my-service/);
+      }
+    } finally {
+      await call(graph, "revokeKey", { id: reader.id });
+    }
+    await connect.click();
+    await page.locator("#graph").fill(graph);
+    await page.locator("#key").fill(testKey());
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await disconnect.waitFor();
     await page.reload();
     await page.getByRole("button", { name: "Connect graph" }).waitFor();
     assert.equal(
@@ -116,4 +179,36 @@ try {
   }
 } finally {
   await browser.close();
+}
+
+async function disconnectDuringRefresh(page, graph) {
+  const target = base + "/v1/graphs/" + graph + "/overview";
+  const pending = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  await page.route(
+    target,
+    async (route) => {
+      const response = await route.fetch();
+      pending.resolve();
+      await resume.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await pending.promise;
+  const response = page.waitForResponse(target);
+  try {
+    await page.getByRole("button", { name: "Disconnect" }).click();
+    await page.waitForFunction(() => document.querySelector("#vertex-count").textContent === "8");
+  } finally {
+    resume.resolve();
+  }
+  await (await response).finished();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await page.getByRole("button", { name: "Connect graph" }).waitFor();
+  assert.equal(await page.locator("#graph-name").innerText(), "Service dependencies");
+  assert.doesNotMatch(await page.locator("#details").innerText(), /my-service/);
 }

@@ -38,16 +38,14 @@ function listPage(db: Store, a: Args, kind: "vertices" | "edges") {
     next: rows.length > limit ? column(page[limit - 1].id) : null,
   };
 }
-export function exampleSnapshot(db: Store, seed: () => void) {
-  let stats = db.meta();
-  if (stats.revision === 0) {
-    seed();
-    stats = db.meta();
-  }
+export function overview(db: Store, limit: number) {
+  const stats = db.meta();
   return {
     stats,
-    vertices: listPage(db, {}, "vertices").items,
-    edges: listPage(db, {}, "edges").items,
+    vertices: stats.vertices
+      ? db.run("SELECT * FROM vertices ORDER BY id LIMIT ?", limit).map(vertex)
+      : [],
+    edges: stats.edges ? db.run("SELECT * FROM edges ORDER BY id LIMIT ?", limit).map(edge) : [],
   };
 }
 export function get(db: Store, a: Args) {

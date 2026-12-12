@@ -114,6 +114,15 @@ interface Operations {
     { query: string; params: Record<string, string> },
     { revision: number; index: string; more: boolean; items: (Vertex | Edge)[] }
   >;
+  overview: Op<
+    { limit?: number },
+    {
+      role: "owner" | "read" | "write";
+      stats: { vertices: number; edges: number; revision: number };
+      vertices: Vertex[];
+      edges: Edge[];
+    }
+  >;
   capabilities: Op<Record<string, never>, { role: "owner" | "read" | "write" }>;
   preview: Op<
     { operations: Mutation[]; ifRevision?: number },

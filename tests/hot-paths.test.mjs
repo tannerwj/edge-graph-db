@@ -148,3 +148,34 @@ await test("preview reuses the original vertex only until the first edit", async
   assert.deepEqual((await call(graph, "vertices")).result.items, originals);
   assert.equal((await call(graph, "stats")).result.revision, 1);
 });
+
+await test("overview returns one revision and keeps the role scoped on a warm graph", async () => {
+  const graph = "overview-" + crypto.randomUUID();
+  const grant = async (role) => (await call(graph, "issueKey", { name: role, role })).result;
+  const reader = await grant("read");
+  const writer = await grant("write");
+  const overview = (token, limit = 1) => call(graph, "overview", { limit }, token);
+  const seed = await call(graph, "transact", {
+    requestId: "seed",
+    operations: [v("b"), v("a"), { op: "putEdge", id: "link", type: "USES", from: "a", to: "b" }],
+  });
+  assert.equal(seed.result.revision, 1);
+  const initial = await overview();
+  assert.deepEqual(initial.result, {
+    role: "owner",
+    stats: { revision: 1, vertices: 2, edges: 1 },
+    vertices: [{ id: "a", labels: [], properties: {} }],
+    edges: [{ id: "link", from: "a", to: "b", type: "USES", properties: {} }],
+  });
+  assert.equal((await overview(writer.token)).result.role, "write");
+  assert.equal((await overview(reader.token)).result.role, "read");
+  assert.equal((await overview(reader.token)).profile.rowsRead, 1);
+  assert.equal((await overview(reader.token, 2)).result.vertices.length, 2);
+  assert.equal((await overview(reader.token, 101)).status, 400);
+  await call(graph, "transact", { requestId: "new", operations: [v("0")] }, writer.token);
+  const updated = (await overview(reader.token)).result;
+  assert.deepEqual(updated.stats, { revision: 2, vertices: 3, edges: 1 });
+  assert.equal(updated.vertices[0].id, "0");
+  await call(graph, "revokeKey", { id: reader.id });
+  assert.equal((await overview(reader.token)).status, 403);
+});

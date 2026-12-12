@@ -1,3 +1,5 @@
+import { defaultArgs, operationsFor, vertexName } from "./operations.js";
+
 const $ = (id) => document.getElementById(id);
 let session = null;
 let snapshot = { stats: {}, vertices: [], edges: [] };
@@ -10,9 +12,6 @@ function option(value, caption) {
   el.value = value;
   el.textContent = caption;
   return el;
-}
-function name(v) {
-  return typeof v.properties.name === "string" ? v.properties.name : v.id;
 }
 function label(v) {
   return v.labels[0] || "Vertex";
@@ -82,7 +81,7 @@ function draw() {
     ctx.fillStyle = "#ebf6ef";
     ctx.lineWidth = 4;
     ctx.strokeStyle = "#152d30";
-    const caption = name(v).slice(0, 20);
+    const caption = vertexName(v).slice(0, 20);
     ctx.strokeText(caption, x, y + 24);
     ctx.fillText(caption, x, y + 24);
   }
@@ -124,72 +123,23 @@ function inspect() {
   }
   draw();
 }
-const readOps = [
-  "stats",
-  "vertices",
-  "edges",
-  "find",
-  "match",
-  "get",
-  "getMany",
-  "neighbors",
-  "traverse",
-  "walk",
-  "pathPage",
-  "changes",
-];
 let queryGeneration = 0;
 let nextArgs = null;
+let reviewed = null;
 function resetPage() {
   queryGeneration++;
   $("hop-profile").hidden = true;
+  $("hop-list").replaceChildren();
+  text("hop-total", "");
   nextArgs = null;
+  reviewed = null;
+  $("prepare").hidden = true;
   $("next-page").hidden = true;
 }
 function defaults(op) {
   resetPage();
-  const id = $("vertex").value || "gateway",
-    type = snapshot.edges[0]?.type || "DEPENDS_ON";
-  const args = {
-    find: {
-      property: "name",
-      value: name(snapshot.vertices.find((v) => v.id === id) || { properties: {}, id }),
-    },
-    match: {
-      query: "MATCH (a)-[r:DEPENDS_ON]->(b) WHERE a.id = $id RETURN b LIMIT 50",
-      params: { id },
-    },
-    get: { id },
-    getMany: {
-      ids: snapshot.vertices.length ? snapshot.vertices.slice(0, 5).map((v) => v.id) : [id],
-    },
-    neighbors: { id, type, direction: "out", limit: 25, includeVertices: true },
-    traverse: { id, type, depth: 2, budget: 500 },
-    pathPage: { id, steps: [{ type }, { type, direction: "in" }], limit: 25 },
-    walk: {
-      id,
-      steps: [
-        { type, direction: "in" },
-        { type, direction: "out" },
-      ],
-      budget: 500,
-    },
-    changes: { since: Math.max(0, (snapshot.stats.revision || 0) - 10) },
-    transact: {
-      requestId: crypto.randomUUID(),
-      operations: [
-        {
-          op: "putVertex",
-          id: "my-service",
-          labels: ["Service"],
-          properties: { name: "My service" },
-        },
-      ],
-    },
-    issueKey: { name: "reader", role: "read" },
-    revokeKey: { id: "key-id" },
-  };
-  $("args").value = JSON.stringify(args[op] || {}, null, 2);
+  const args = defaultArgs(op, snapshot, $("vertex").value);
+  $("args").value = JSON.stringify(args, null, 2);
 }
 async function call(op, args, connection = session) {
   const path = connection
@@ -197,41 +147,54 @@ async function call(op, args, connection = session) {
     : "/example/" + op;
   const headers = { "Content-Type": "application/json" };
   if (connection) headers.Authorization = "Bearer " + connection.key;
-  const response = await fetch(path, { method: "POST", headers, body: JSON.stringify(args) });
+  const response = await fetch(path, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(args),
+    redirect: "error",
+  });
   const value = await response.json();
   if (!value.ok)
     throw Object.assign(Error(value.error?.message || response.statusText), {
       details: value.error?.details,
+      status: response.status,
     });
   return value;
 }
+let viewGeneration = 0;
+
 async function load(connection) {
-  if (!connection) {
-    const res = await fetch("/example");
-    if (!res.ok) throw Error("Example unavailable.");
-    return res.json();
-  }
-  for (let attempt = 0; ; attempt++) {
-    const stats = (await call("stats", {}, connection)).result;
-    try {
-      const [vertices, edges] = await Promise.all(
-        ["vertices", "edges"].map((op) =>
-          call(op, { limit: 100, revision: stats.revision }, connection),
-        ),
-      );
-      return { stats, vertices: vertices.result.items, edges: edges.result.items };
-    } catch (err) {
-      if (attempt === 2 || !String(err.message).includes("Graph changed")) throw err;
+  if (connection) return (await call("overview", { limit: 100 }, connection)).result;
+  const response = await fetch("/example");
+  if (!response.ok) throw Error("Example unavailable.");
+  return response.json();
+}
+
+async function refresh(connection = session) {
+  const generation = ++viewGeneration;
+  try {
+    const data = await load(connection);
+    if (generation !== viewGeneration) return false;
+    render(connection, data);
+    return true;
+  } catch (err) {
+    if (generation !== viewGeneration) return false;
+    if (connection && connection === session && [401, 403].includes(err.status)) {
+      disconnect("Access ended. Connect again with a valid key.");
+      return false;
     }
+    throw err;
   }
 }
-async function refresh(connection = session) {
-  const data = await load(connection);
+
+function render(connection, data) {
   session = connection;
   snapshot = data;
   text("graph-name", session ? session.graph : "Service dependencies");
   text("mode", session ? "Connected graph" : "Public example");
-  text("scope", session ? "Authenticated" : "Read-only example");
+  const role = data.role;
+  const scopes = { owner: "Owner", write: "Read and write", read: "Read only" };
+  text("scope", session ? scopes[role] : "Read-only example");
   text("connect", session ? "Disconnect" : "Connect graph");
   text(
     "summary",
@@ -243,9 +206,9 @@ async function refresh(connection = session) {
   text("edge-count", data.stats.edges);
   text("revision", data.stats.revision);
   const old = $("vertex").value;
-  $("vertex").replaceChildren(...data.vertices.map((v) => option(v.id, name(v))));
+  $("vertex").replaceChildren(...data.vertices.map((v) => option(v.id, vertexName(v))));
   if (data.vertices.some((v) => v.id === old)) $("vertex").value = old;
-  const ops = session ? [...readOps, "transact", "keys", "issueKey", "revokeKey"] : readOps;
+  const ops = operationsFor(role);
   const op = $("operation").value;
   $("operation").replaceChildren(...ops.map((x) => option(x, x)));
   $("operation").value = ops.includes(op) ? op : "neighbors";
@@ -267,23 +230,28 @@ $("map").addEventListener("click", (e) => {
   }
 });
 $("operation").addEventListener("change", () => defaults($("operation").value));
+function disconnect(message = "Disconnected.") {
+  // Clear the private view synchronously, even if the example cannot reload.
+  render(null, { stats: { vertices: "—", edges: "—", revision: "—" }, vertices: [], edges: [] });
+  $("graph").value = "";
+  text("result", message);
+  refresh(null).catch((e) => text("summary", e.message));
+}
+
 $("connect").addEventListener("click", () => {
-  if (session) {
-    resetPage();
-    session = null;
-    snapshot = { stats: {}, vertices: [], edges: [] };
-    text("result", "Disconnected.");
-    refresh(null).catch((e) => text("summary", e.message));
-  } else {
-    $("login").showModal();
-  }
+  if (session) disconnect();
+  else $("login").showModal();
 });
 async function connectGraph(e) {
   e.preventDefault();
   const conn = { graph: $("graph").value, key: $("key").value };
+  $("key").value = "";
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(conn.graph)) {
+    text("login-error", "Enter a valid graph ID.");
+    return;
+  }
   try {
-    await refresh(conn);
-    $("key").value = "";
+    if (!(await refresh(conn))) return;
     text("login-error", "");
     text("result", "Connected.");
     $("login").close();
@@ -294,10 +262,15 @@ async function connectGraph(e) {
 $("credentials").addEventListener("submit", (e) => {
   void connectGraph(e);
 });
-$("cancel").addEventListener("click", () => {
+function cancelLogin() {
+  viewGeneration++;
   $("key").value = "";
+  text("login-error", "");
   $("login").close();
-});
+  if (!session && !snapshot.vertices.length) refresh().catch((err) => text("summary", err.message));
+}
+$("cancel").addEventListener("click", cancelLogin);
+$("login").addEventListener("cancel", cancelLogin);
 $("refresh").addEventListener("click", () => {
   void refresh().catch((err) => text("summary", err.message));
 });
@@ -328,20 +301,47 @@ async function runQuery(e) {
     const args = JSON.parse($("args").value);
     const r = await call(op, args);
     if (generation !== queryGeneration) return;
-    if (r.result.next != null && ["vertices", "edges", "neighbors", "find", "pathPage"].includes(op)) {
+    if (
+      r.result.next != null &&
+      ["vertices", "edges", "neighbors", "find", "vertexIds", "pathPage"].includes(op)
+    ) {
       nextArgs = { ...args, after: r.result.next, revision: r.result.revision };
       $("next-page").hidden = false;
     }
+    if (op === "preview") {
+      reviewed = { operations: args.operations, ifRevision: r.result.revision };
+      $("prepare").hidden = false;
+    }
     showHops(r.result);
     text("result", JSON.stringify(r, null, 2));
-    if (op === "transact") await refresh();
+    if (op === "transact") {
+      // The commit already succeeded. Keep its receipt if refreshing the view fails.
+      await refresh().catch((error) =>
+        text("summary", "Committed. Refresh failed. " + error.message),
+      );
+    }
   } catch (err) {
     if (generation !== queryGeneration) return;
+    if (session && [401, 403].includes(err.status)) {
+      disconnect("Access ended. Connect again with a valid key.");
+      return;
+    }
     showHops(err.details);
     text("result", err.message);
   }
 }
 $("args").addEventListener("input", resetPage);
+$("prepare").addEventListener("click", () => {
+  if (!reviewed) return;
+  $("operation").value = "transact";
+  $("args").value = JSON.stringify({ requestId: crypto.randomUUID(), ...reviewed }, null, 2);
+  resetPage();
+  text(
+    "result",
+    "Review the transaction above. Run query will commit it at the previewed revision.",
+  );
+  $("args").focus();
+});
 $("next-page").addEventListener("click", () => {
   if (!nextArgs) return;
   $("args").value = JSON.stringify(nextArgs, null, 2);

@@ -19,6 +19,7 @@ const access = {
   vertexIds: "query",
   relationshipPresence: "query",
   changes: "query",
+  overview: "grant",
   capabilities: "grant",
   preview: "write",
   transact: "write",
