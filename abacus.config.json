@@ -29,23 +29,41 @@
   "size": {
     "budgets": [
       {
-        "label": "SPA JS (all chunks, gzip)",
-        "dir": "dist/client/assets",
+        "label": "Explorer JS (all chunks, gzip)",
+        "dir": ".cloudflare/output/v1/workers/default/assets",
         "match": "\\.js$",
         "max": 286720
       },
       {
-        "label": "SPA largest JS chunk (gzip)",
-        "dir": "dist/client/assets",
+        "label": "Explorer largest JS chunk (gzip)",
+        "dir": ".cloudflare/output/v1/workers/default/assets",
         "match": "\\.js$",
         "max": 266240,
         "mode": "largest"
       },
       {
-        "label": "SPA CSS (gzip)",
-        "dir": "dist/client/assets",
+        "label": "Explorer CSS (gzip)",
+        "dir": ".cloudflare/output/v1/workers/default/assets",
         "match": "\\.css$",
         "max": 20480
+      },
+      {
+        "label": "Explorer entry JS (gzip)",
+        "dir": ".cloudflare/output/v1/workers/default/assets/assets",
+        "match": "\\.js$",
+        "max": 20480
+      },
+      {
+        "label": "Database Worker (cf, gzip)",
+        "dir": ".cloudflare/output/v1/workers/default/bundle",
+        "match": "\\.js$",
+        "max": 409600
+      },
+      {
+        "label": "MCP Worker (cf, gzip)",
+        "dir": "ops/mcp/.cloudflare/output/v1/workers/default/bundle",
+        "match": "\\.js$",
+        "max": 409600
       }
     ],
     "worker": {

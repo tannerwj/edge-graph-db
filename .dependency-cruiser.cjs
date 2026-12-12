@@ -16,6 +16,8 @@ module.exports = {
     },
   ],
   options: {
+    // workerd supplies this virtual module outside the application graph.
+    exclude: { path: "^cloudflare:workers$" },
     doNotFollow: { path: "node_modules" },
     ...(fs.existsSync(tsConfigPath) ? { tsConfig: { fileName: tsConfigPath } } : {}),
   },

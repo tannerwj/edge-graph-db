@@ -12,9 +12,14 @@ npm run secrets
 npm run test:local
 npm run test:button
 npm run test:mcp
+npm run size
+npm run cycles
+npm run deadcode
 ```
 
 The MCP suite builds both Workers and exercises graph-scoped reads, write previews, replay and the persona workload. It also checks that a write grant can only use read tools on a read-only MCP deployment with a retained signing secret.
+
+Run the size check after the MCP suite builds both Workers and the explorer. It also measures the deploy button’s Wrangler build. The cycle check treats the runtime-provided `cloudflare:workers` module as external. The dependency check uses the MCP package’s own manifest. The research load scripts use k6’s built-in modules, and the graph comparison runner loads its reference library from a separate scratch installation. These dependencies stay outside the application package.
 
 The browser driver uses installed Chrome by default. For bundled Chromium, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. The button test uses the root Wrangler configuration, generated assets, a real SQLite-backed object and a browser. The checkout deployment suite uses the project-pinned cf CLI.
 
@@ -56,7 +61,7 @@ Counts exclude setup, discovery and credential management. Result bytes measure 
 
 ### Version 0.9.0 comparison
 
-The local SDK client ran against freshly built Workers and empty SQLite storage on the same machine. The first two columns use the same `improved` workflow. The last column uses `impact`, which asks for the ownership check on each two-hop page. All three returned the same evidence and ownership gaps.
+The SDK client ran against freshly built local Workers with empty SQLite storage, then against the dedicated Cloudflare staging inventory. The counts below matched on both. The first two columns use the same `improved` workflow. The last column uses `impact`, which asks for the ownership check on each two-hop page. All three returned the same evidence and ownership gaps.
 
 | Measurement | 0.8.0 | 0.9.0 with separate checks | 0.9.0 with page checks |
 | --- | ---: | ---: | ---: |
@@ -65,6 +70,8 @@ The local SDK client ran against freshly built Workers and empty SQLite storage 
 | Incident responder, SQL rows read | 2,602 | 1,783 | 1,744 |
 | Inventory auditor, SQL rows read in three calls | 715 | 712 | 712 |
 | Release manager, SQL rows read on successful calls in the seven-call workflow | 25 | 21 | 21 |
+
+Three hosted runs of the page-check workflow returned identical incident and audit counts. In a separate handoff check, the responder kept a cursor open while the release manager and a second writer edited the controller. The cursor returned a conflict. Restarting at the new revision produced the same evidence and ownership gaps. Another grant could neither apply the reviewed batch nor check its receipt.
 
 The new workflow also checks the original receipt in one separate read-only call. This recovery check uses three row reads and zero writes. The release manager still verifies rejection of a stale preview, preservation of a concurrent ticket and idempotent replay.
 

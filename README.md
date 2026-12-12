@@ -41,7 +41,7 @@ The response contains the three edges, their peer vertices, the graph revision a
 - **Inspect and edit a graph.** The explorer loads counts, records and permissions in one request. Preview an edit, review the proposed transaction and check its receipt without retyping the batch.
 - **Measure work per request.** The query profile includes SQL calls alongside rows read and written. Shortest-path searches batch ordered index scans. Bulk vertex writes share lookups and index updates.
 
-On the local [MCP persona workload](docs/VERIFICATION.md#mcp-persona-workload), an incident responder collected all 838 production paths across 768 services and identified 27 ownership gaps in nine calls, down from 21 with 0.8.0.
+On the hosted staging [MCP persona workload](docs/VERIFICATION.md#mcp-persona-workload), an incident responder collected all 838 production paths across 768 services and identified 27 ownership gaps in nine calls, down from 21 with 0.8.0.
 
 ## Deploy in your account
 

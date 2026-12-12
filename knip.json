@@ -1,18 +1,43 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": [
-    "**/*.test.{ts,tsx}",
-    "**/*.spec.{ts,tsx}",
-    "**/*.e2e.{ts,tsx,js,mjs}",
-    "*.config.{ts,js,mjs}",
-    ".dependency-cruiser.{js,cjs,mjs}",
-    "scripts/**/*.{ts,js,mjs}"
-  ],
   "ignore": [
     "dist/**",
     ".next/**",
     ".open-next/**",
     ".wrangler/**"
   ],
-  "ignoreExportsUsedInFile": true
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {
+    ".": {
+      "entry": [
+        "**/*.test.{ts,tsx}",
+        "**/*.spec.{ts,tsx}",
+        "**/*.e2e.{ts,tsx,js,mjs}",
+        "*.config.{ts,js,mjs}",
+        ".dependency-cruiser.{js,cjs,mjs}",
+        "scripts/**/*.{ts,js,mjs}",
+        "client/index.ts",
+        "public/console.js",
+        "src/index.ts",
+        "tests/rpc/{consumer,*.config}.ts",
+        "ops/backup/{worker.mjs,*.config.ts}",
+        "tests/{*.test,browser,smoke}.mjs",
+        "research/**/*.{js,cjs,mjs,ts}",
+        "!research/{recall/model,database/workload}.mjs"
+      ],
+      "ignoreDependencies": [
+        "k6",
+        "@divinci-ai/do-graph-memory"
+      ]
+    },
+    "ops/mcp": {
+      "entry": [
+        "*.config.ts",
+        "worker.ts",
+        "verify.mjs",
+        "*.test.mjs",
+        "personas/run.mjs"
+      ]
+    }
+  }
 }
