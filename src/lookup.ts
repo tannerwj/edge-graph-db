@@ -20,7 +20,13 @@ function scalarEntries(properties: string) {
   }
   return entries;
 }
-export function indexProperties(db: Store, vertexId: string, before: string, after: string) {
+export function indexProperties(
+  db: Store,
+  vertexId: string,
+  before: string,
+  after: string,
+  additions: string[][],
+) {
   const old = scalarEntries(before),
     current = scalarEntries(after);
   const removed = [...old.keys()].filter((key) => !current.has(key));
@@ -30,14 +36,9 @@ export function indexProperties(db: Store, vertexId: string, before: string, aft
       vertexId,
       ...removed,
     );
-  const changed = [...current].filter(([key, value]) => old.get(key) !== value);
-  if (changed.length)
-    db.run(
-      "INSERT INTO scalar VALUES " +
-        changed.map(() => "(?,?,?)").join(",") +
-        " ON CONFLICT(vertex,key) DO UPDATE SET value=excluded.value",
-      ...changed.flatMap(([key, value]) => [vertexId, key, value]),
-    );
+  for (const [key, value] of current) {
+    if (old.get(key) !== value) additions.push([vertexId, key, value]);
+  }
 }
 export function find(db: Store, a: Record<string, unknown>, idsOnly = false) {
   const rev = revision(db, a),

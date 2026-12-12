@@ -209,3 +209,67 @@ await test("transaction status checks the exact batch and caller without committ
   await call(graph, "revokeKey", { id: writer.id });
   assert.equal((await status()).status, 403);
 });
+
+await test("bulk vertex writes preserve events, indexes, backup and rollback across groups", async () => {
+  const graph = "vertices-" + crypto.randomUUID();
+  const tx = (requestId, operations) => call(graph, "transact", { requestId, operations });
+  const rows = Array.from({ length: 128 }, (_, i) => v("item" + String(i).padStart(3, "0")));
+  const seed = await tx("start", rows);
+  assert.equal(seed.result.revision, 1);
+  assert.ok(seed.profile.sqlCalls <= 14, JSON.stringify(seed.profile));
+  const original = (await call(graph, "get", { id: "item000" })).result.item;
+  const put = (name) => ({ ...rows[0], labels: [name], properties: { name } });
+  const edits = [put("transient"), put("changed"), ...rows.slice(1, 41), put("final")];
+  const fixed = await call(graph, "beginBackup", { id: "before" });
+  assert.equal(fixed.result.revision, 1);
+  const invalid = { op: "putEdge", id: "bad", type: "USES", from: "item000", to: "absent" };
+  assert.equal((await tx("failed", [...edits, invalid])).status, 409);
+  assert.deepEqual((await call(graph, "get", { id: "item000" })).result.item, original);
+  assert.equal((await tx("change", edits)).result.revision, 2);
+  const result = await call(graph, "changes", { since: 1 });
+  assert.deepEqual(
+    result.result.items[0].events,
+    edits.map(({ op, id }) => ({ op, id })),
+  );
+  for (const name of ["transient", "changed", "final"]) {
+    const keys = name === "final" ? ["item000"] : [];
+    assert.deepEqual((await call(graph, "vertexIds", { label: name })).result.items, keys);
+    assert.deepEqual(
+      (await call(graph, "vertexIds", { property: "name", value: name })).result.items,
+      keys,
+    );
+  }
+  const archived = await call(graph, "backupPage", {
+    id: "before",
+    revision: 1,
+    kind: "vertices",
+    limit: 1,
+  });
+  assert.deepEqual(archived.result.items, [original]);
+  await call(graph, "endBackup", { id: "before" });
+});
+
+await test("batches bound label and scalar writes and validate overwritten inputs", async () => {
+  const graph = "indexes-" + crypto.randomUUID();
+  const labels = Array.from({ length: 8 }, (_, i) => "L" + i);
+  const properties = Object.fromEntries(Array.from({ length: 32 }, (_, i) => ["p" + i, i]));
+  const operations = Array.from({ length: 32 }, (_, i) =>
+    putVertex({ id: "v" + i, labels, properties }),
+  );
+  const bad = { ...operations[0], labels: [...labels, "extraneous"] };
+  const invalid = await call(graph, "transact", {
+    requestId: "fail",
+    operations: [bad, ...operations],
+  });
+  assert.equal(invalid.status, 400);
+  const batch = await call(graph, "transact", { requestId: "write", operations });
+  assert.equal(batch.result.revision, 1);
+  assert.ok(batch.profile.sqlCalls <= 46, JSON.stringify(batch.profile));
+  const result = await call(graph, "vertexIds", { label: "L7", property: "p31", value: 31 });
+  assert.deepEqual(
+    result.result.items,
+    operations.map((op) => op.id).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+  const same = await call(graph, "transact", { requestId: "unchanged", operations });
+  assert.ok(same.profile.sqlCalls <= 6, JSON.stringify(same.profile));
+});

@@ -1,37 +1,7 @@
-import { indexProperties } from "./lookup";
+import { dropVertex, vertexInput, writeVertices } from "./vertex-writes";
 import { conflict, id, integer, invalid, isRecord, props, record } from "./input";
-import { column, type Row, storedLabels, Store } from "./store";
+import { column, type Row, Store } from "./store";
 
-function updateLabels(db: Store, key: string, before: string[], after: string[]) {
-  for (const label of before) {
-    if (!after.includes(label)) db.run("DELETE FROM labels WHERE label=? AND vertex=?", label, key);
-  }
-  const added = after.filter((label) => !before.includes(label));
-  if (added.length)
-    db.run(
-      "INSERT INTO labels VALUES " + added.map(() => "(?,?)").join(","),
-      ...added.flatMap((label) => [label, key]),
-    );
-}
-function putVertex(db: Store, key: string, op: Record<string, unknown>, initial?: Row) {
-  const input = op.labels ?? [];
-  if (!Array.isArray(input) || input.length > 8) invalid("Specify at most eight labels.");
-  const labels = [...new Set(input.map((x) => id(x, "label")))].sort();
-  const encoded = JSON.stringify(labels);
-  const properties = props(op.properties);
-  const prior = initial ?? db.run("SELECT labels,properties FROM vertices WHERE id=?", key)[0];
-  if (prior?.labels === encoded && prior.properties === properties) return;
-  if (prior?.properties !== properties)
-    indexProperties(db, key, prior ? column(prior.properties) : "{}", properties);
-  if (prior?.labels !== encoded)
-    updateLabels(db, key, prior ? storedLabels(prior.labels) : [], labels);
-  db.run(
-    "INSERT INTO vertices VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET labels=excluded.labels,properties=excluded.properties",
-    key,
-    encoded,
-    properties,
-  );
-}
 function preloadEndpoints(db: Store, operations: unknown[]) {
   const known = new Set<string>();
   if (operations.length < 2) return known;
@@ -81,54 +51,43 @@ function writeEdges(db: Store, batch: string[][]) {
   );
   batch.length = 0;
 }
-function dropVertex(db: Store, key: string) {
-  if (
-    db.run(
-      "SELECT 1 WHERE EXISTS(SELECT 1 FROM edges WHERE src=?) OR EXISTS(SELECT 1 FROM edges WHERE dst=?)",
-      key,
-      key,
-    ).length
-  )
-    conflict("Remove incident edges first.");
-  const prior = db.run("DELETE FROM vertices WHERE id=? RETURNING labels", key)[0];
-  if (prior) updateLabels(db, key, storedLabels(prior.labels), []);
-  db.run("DELETE FROM scalar WHERE vertex=?", key);
-}
-// A preview can supply the rows it just read. Each row is valid only until
-// the first put or delete of that vertex, even when a later edit restores it.
-export function apply(db: Store, operations: unknown[], initialVertices?: Map<string, Row>) {
+// Flush before changing mutation kind. Adjacent vertex replacements can share
+// their final write, but every input must be validated and recorded in order.
+export function apply(db: Store, operations: unknown[], previewRows?: Map<string, Row>) {
   const known = preloadEndpoints(db, operations);
-  const batch: string[][] = [];
+  const vertices = new Map<string, ReturnType<typeof vertexInput>>();
+  const edges: string[][] = [];
   const events = [];
   for (const value of operations) {
     const op = record(value);
     const key = id(op.id);
-    if (op.op === "putEdge") {
-      batch.push(edgeValues(db, known, key, op));
-      if (batch.length === 20) writeEdges(db, batch);
-    } else {
-      writeEdges(db, batch);
-      switch (op.op) {
-        case "putVertex":
-          putVertex(db, key, op, initialVertices?.get(key));
-          initialVertices?.delete(key);
-          known.add(key);
-          break;
-        case "deleteVertex":
-          dropVertex(db, key);
-          initialVertices?.delete(key);
-          known.delete(key);
-          break;
-        case "deleteEdge":
-          db.run("DELETE FROM edges WHERE id=?", key);
-          break;
-        default:
-          invalid("Unknown mutation.");
-      }
+    if (op.op !== "putVertex") writeVertices(db, vertices, previewRows);
+    if (op.op !== "putEdge") writeEdges(db, edges);
+    switch (op.op) {
+      case "putVertex":
+        vertices.set(key, vertexInput(op));
+        known.add(key);
+        if (vertices.size === 32) writeVertices(db, vertices, previewRows);
+        break;
+      case "putEdge":
+        edges.push(edgeValues(db, known, key, op));
+        if (edges.length === 20) writeEdges(db, edges);
+        break;
+      case "deleteVertex":
+        dropVertex(db, key);
+        previewRows?.delete(key);
+        known.delete(key);
+        break;
+      case "deleteEdge":
+        db.run("DELETE FROM edges WHERE id=?", key);
+        break;
+      default:
+        invalid("Unknown mutation.");
     }
     events.push({ op: op.op, id: key });
   }
-  writeEdges(db, batch);
+  writeVertices(db, vertices, previewRows);
+  writeEdges(db, edges);
   return events;
 }
 function lookupBatch(db: Store, principal: string, args: Record<string, unknown>, hash: string) {
