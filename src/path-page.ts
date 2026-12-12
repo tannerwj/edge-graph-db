@@ -2,7 +2,8 @@ import type { EdgeCursor, PathCursor } from "../client/index";
 import { Fault, id, integer, invalid, record } from "./input";
 import { direction, revision } from "./query";
 import { column, Store } from "./store";
-import { walkSteps } from "./traversal";
+import { traversalStep, walkSteps } from "./traversal";
+import { unconnectedEndpoints } from "./presence";
 
 type Rule = ReturnType<typeof direction> & { type: string };
 type Neighbor = EdgeCursor & { children?: EdgeCursor[] };
@@ -150,6 +151,7 @@ function scan(db: Store, rules: Rule[], stack: Frame[], limit: number, budget: n
 export function pathPage(db: Store, args: Record<string, unknown>) {
   const start = id(args.id),
     steps = walkSteps(args);
+  const check = args.check === undefined ? undefined : traversalStep(record(args.check));
   const limit = integer(args.limit ?? 100, 1, 1024, "limit");
   const budget = integer(args.budget ?? 4000, 1, 4000, "budget");
   if (args.after !== undefined && args.revision === undefined)
@@ -158,11 +160,14 @@ export function pathPage(db: Store, args: Record<string, unknown>) {
   if (!db.run("SELECT 1 FROM vertices WHERE id=?", start).length)
     throw new Fault(404, "missing", "Start vertex does not exist.");
   const rules = steps.map((s) => ({ ...direction(s), type: s.type }));
-  const query = JSON.stringify([start, ...steps]);
+  const query = JSON.stringify(check ? [start, ...steps, { check }] : [start, ...steps]);
   const stack: Frame[] = resume(db, start, rules, args.after, query, rev);
   const result = scan(db, rules, stack, limit, budget);
   const next: PathCursor | null = stack.length
     ? { query, revision: rev, positions: stack.map((f) => f.last) }
     : null;
-  return { revision: rev, ...result, next };
+  const page = { revision: rev, ...result, next };
+  if (!check) return page;
+  const endpoints = result.items.map((path) => path.vertices[steps.length - 1]);
+  return { ...page, unconnected: unconnectedEndpoints(db, endpoints, check) };
 }

@@ -108,7 +108,7 @@ async function investigate(reader, expected, missing) {
       evidence.set(p.vertices[1], p.edges);
     }
   } while (after);
-  assert.equal(accessRowsRead, pages);
+  assert.equal(accessRowsRead, 0);
   assert.deepEqual(new Set(evidence.keys()), new Set(expected.keys()));
   const owners = await tool(reader, "neighbors", { id: missing, type: "OWNED_BY", revision });
   assert.equal(owners.result.items.length, 0);
@@ -161,6 +161,7 @@ async function writes(writer, other, reader, readKey) {
     "conflict",
   );
   const review = await tool(writer, "preview_transaction", { operations: ops });
+  assert.equal(review.profile.accessRowsRead, 1);
   assert.equal(review.result.before.vertices[0], null);
   assert.equal(review.result.after.edges[0].from, "candidate");
   const snap = (await tool(reader, "graph_stats")).result;
@@ -228,7 +229,7 @@ try {
   const readGrant = await grant("read"),
     readKey = readGrant.token;
   const sibling = await grant("read", env.graph + "-other");
-  const raw = (token, origin) =>
+  const raw = (token, origin, message = { jsonrpc: "2.0", id: 8, method: "tools/list" }) =>
     fetch(env.mcpUrl, {
       method: "POST",
       redirect: "manual",
@@ -239,9 +240,34 @@ try {
         "Content-Type": "application/json",
         Accept: "application/json, text/event-stream",
       },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/list" }),
+      body: typeof message === "string" ? message : JSON.stringify(message),
     });
+  const statsCall = {
+    jsonrpc: "2.0",
+    id: 11,
+    method: "tools/call",
+    params: { name: "graph_stats", arguments: {} },
+  };
+  const invalidCall = { ...statsCall, params: { name: "neighbors", arguments: {} } };
   assert.equal((await raw(env.owner)).status, 401);
+  assert.equal((await raw(env.owner, undefined, statsCall)).status, 401);
+  assert.equal((await raw(sibling.token, undefined, statsCall)).status, 403);
+  assert.equal((await raw(sibling.token, undefined, invalidCall)).status, 403);
+  assert.equal((await raw(readKey, "https://example.org", statsCall)).status, 403);
+  const oversized = await raw(readKey, undefined, { ...statsCall, extra: "é".repeat(32768) });
+  assert.equal(oversized.status, 413);
+  const exact = JSON.stringify(statsCall).padEnd(65536);
+  assert.equal((await raw(readKey, undefined, exact)).status, 200);
+  assert.equal((await raw(readKey, undefined, exact + " ")).status, 413);
+  assert.equal((await raw(sibling.token, undefined, exact + " ")).status, 403);
+  assert.equal((await raw(sibling.token, undefined, "{")).status, 403);
+  assert.equal((await raw(readKey, undefined, [statsCall])).status, 200);
+  const validRead = await raw(readKey, undefined, statsCall);
+  assert.equal(validRead.headers.get("cache-control"), "no-store");
+  const stats = JSON.parse((await validRead.json()).result.content[0].text);
+  assert.equal(stats.ok, true);
+  assert.equal(stats.profile.accessRowsRead, 0);
+  assert.ok(stats.profile.rowsRead >= 1);
   assert.equal((await raw(sibling.token)).status, 403);
   assert.equal((await raw(readKey, "https://example.org")).status, 403);
   const stamp = (await raw(readKey)).headers.get("X-Edge-Graph-MCP-Version");
@@ -343,6 +369,9 @@ try {
   }
   assert.equal((await db("revokeKey", { id: readGrant.id })).ok, true);
   assert.equal((await raw(readKey)).status, 403);
+  assert.equal((await raw(readKey, undefined, statsCall)).status, 403);
+  assert.equal((await raw(readKey, undefined, invalidCall)).status, 403);
+  assert.equal((await raw(readKey, undefined, [statsCall])).status, 403);
   console.log(
     JSON.stringify({
       databaseVersion: health.version,

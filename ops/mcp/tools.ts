@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type EdgeGraph from "../../src/index";
-import type { GraphBinding } from "../../client/index";
+import type { Query } from "../../src/operations";
 
 export type Env = {
   DB: Pick<EdgeGraph, "execute">;
@@ -11,7 +11,7 @@ export type Env = {
   MCP_WRITES?: string;
   PREVIEW_SECRET?: string;
 };
-type Operation = Parameters<GraphBinding["execute"]>[1];
+type Operation = Query | "preview" | "transact";
 export type Call = (
   operation: Operation,
   args: Record<string, unknown>,
@@ -22,7 +22,8 @@ const limit = z.number().int().min(1).max(8).default(8);
 const page = { after: id.optional(), revision: revision.optional(), limit };
 const kind = z.enum(["vertex", "edge"]).default("vertex");
 const step = { type: id, direction: z.enum(["in", "out"]).default("out") };
-const steps = z.array(z.strictObject(step)).min(1).max(6);
+const relationship = z.strictObject(step);
+const steps = z.array(relationship).min(1).max(6);
 const budget = z.number().int().min(1).max(4000).default(500);
 const scalar = z.union([z.string().max(4096), z.number(), z.boolean(), z.null()]);
 const position = z.strictObject({ vertex: id, edge: id });
@@ -39,7 +40,7 @@ export function reply(value: Record<string, unknown>) {
 }
 export const readOnly = { readOnlyHint: true, openWorldHint: false };
 
-function read(name: string, operation: Operation, description: string, inputSchema: z.ZodObject) {
+function read(name: string, operation: Query, description: string, inputSchema: z.ZodObject) {
   return { name, operation, config: { description, inputSchema, annotations: readOnly } };
 }
 
@@ -146,11 +147,12 @@ const reads = [
   read(
     "path_page",
     "pathPage",
-    "Collect evidence paths and edge IDs. For a full investigation request limit 96. Pages contain at most 192 total path steps. Resume even empty pages with next and revision until next is null; restart on conflict.",
+    "Collect paths and edge IDs. Supply check to list distinct endpoints without that directed relationship in unconnected. Request limit 96 for full investigations (192 total steps per page). Keep check and steps unchanged. Resume with next and revision even after empty pages until next is null. Restart on conflict.",
     z
       .strictObject({
         id,
         steps,
+        check: relationship.optional(),
         limit: z.number().int().min(1).max(96).default(16),
         budget,
         after: cursor.optional(),
@@ -172,10 +174,26 @@ const reads = [
   ),
 ];
 
+export function isReadTool(name: unknown) {
+  return reads.some((tool) => tool.name === name);
+}
+
 export function registerReads(server: McpServer, call: Call) {
   for (const { name, operation, config } of reads) {
     server.registerTool(name, config, async (args) => {
-      return reply(await call(operation, args));
+      const response = await call(operation, args);
+      if (
+        operation === "pathPage" &&
+        args.check &&
+        response.ok &&
+        !Array.isArray(response.result.unconnected)
+      )
+        return reply({
+          ok: false,
+          status: 503,
+          error: { code: "unsupported", message: "Upgrade the database to check path endpoints." },
+        });
+      return reply(response);
     });
   }
 }

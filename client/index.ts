@@ -87,8 +87,16 @@ interface Operations {
     Page<Edge, EdgeCursor> & { index: string; vertices?: Vertex[] }
   >;
   pathPage: Op<
-    { id: string; steps: TraversalStep[]; budget?: number } & Continuation<PathCursor>,
-    Page<{ vertices: string[]; edges: string[] }, PathCursor> & { work: number }
+    {
+      id: string;
+      steps: TraversalStep[];
+      budget?: number;
+      check?: TraversalStep;
+    } & Continuation<PathCursor>,
+    Page<{ vertices: string[]; edges: string[] }, PathCursor> & {
+      work: number;
+      unconnected?: string[];
+    }
   >;
   walk: Op<
     { id: string; steps: TraversalStep[]; budget?: number },

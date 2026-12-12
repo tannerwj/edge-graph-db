@@ -227,7 +227,19 @@ await test("graph operations through the deployed interface", async (t) => {
   await t.test("keys isolate graphs, roles and revocations", async () => {
     const { id, token } = ok(await read("issueKey", { name: "reader", role: "read" }));
     assert.equal(ok(await call(graph, "stats", {}, token)).revision, 2);
-    assert.equal((await call(graph, "transact", seed, token)).status, 403);
+    for (const op of [
+      "preview",
+      "transact",
+      "beginBackup",
+      "backupStatus",
+      "backupPage",
+      "endBackup",
+      "keys",
+      "revokeKey",
+    ]) {
+      assert.equal((await call(graph, op, seed, token)).status, 403, op);
+    }
+    assert.equal((await call(graph, "unknown", {}, token)).status, 404);
     assert.equal(
       (await call(graph, "issueKey", { name: "more", role: "write" }, token)).status,
       403,
@@ -245,6 +257,9 @@ await test("graph operations through the deployed interface", async (t) => {
         writer.token,
       ),
     );
+    for (const op of ["keys", "issueKey", "revokeKey"]) {
+      assert.equal((await call(graph, op, {}, writer.token)).status, 403, op);
+    }
     ok(await read("revokeKey", { id: writer.id }));
   });
   await t.test(

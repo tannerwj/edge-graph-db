@@ -1,6 +1,7 @@
 import { version } from "../package.json";
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { authenticate, grantToken } from "./auth";
+import { requiredAccess } from "./operations";
+import { authenticate, deny, grantToken } from "./auth";
 import { Graph, failure } from "./graph";
 import { body, canonical, digest, Fault, id, record } from "./input";
 export { Graph };
@@ -31,7 +32,13 @@ const headers = {
   "Cache-Control": "no-store",
 };
 export default class EdgeGraph extends WorkerEntrypoint<Env> {
-  async execute(graph: string, operation: string, args: Record<string, unknown>, token: string) {
+  async execute(
+    graph: string,
+    operation: string,
+    args: Record<string, unknown>,
+    token: string,
+    scope?: "grant",
+  ) {
     try {
       id(graph, "graph");
       id(operation, "operation");
@@ -42,6 +49,7 @@ export default class EdgeGraph extends WorkerEntrypoint<Env> {
         token,
         this.env.GRANT_SIGNING_KEY,
       );
+      if (scope === "grant" && principal === "owner") deny();
       const normalized = canonical(args);
       if (new TextEncoder().encode(normalized).length > 256 * 1024)
         throw new Fault(413, "too_large", "Request exceeds 256 KiB.");
@@ -62,24 +70,7 @@ export default class EdgeGraph extends WorkerEntrypoint<Env> {
   }
   private async sampleQuery(path: string, req: Request) {
     const op = path.slice(9);
-    if (
-      ![
-        "stats",
-        "vertices",
-        "edges",
-        "find",
-        "match",
-        "get",
-        "getMany",
-        "neighbors",
-        "traverse",
-        "walk",
-        "pathPage",
-        "vertexIds",
-        "relationshipPresence",
-        "changes",
-      ].includes(op)
-    )
+    if (requiredAccess(op) !== "query")
       throw new Fault(403, "denied", "The public example is read-only.");
     const stub = this.env.GRAPHS.getByName("~public-example");
     const answer = await stub.run("example", op, await body(req), "");

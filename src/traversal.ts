@@ -20,7 +20,7 @@ function adjacency(direction: Step["direction"], count: number) {
   return `SELECT ${peer} AS neighbor FROM edges WHERE ${anchor}${predicate} AND type=? ORDER BY ${anchor},${peer},id LIMIT ?`;
 }
 
-function step(args: Args): Step {
+export function traversalStep(args: Args): Step {
   const direction = args.direction ?? "out";
   if (direction !== "in" && direction !== "out") invalid("direction must be in or out.");
   return { type: id(args.type, "type"), direction };
@@ -91,7 +91,7 @@ export function walkSteps(args: Args) {
     invalid("Specify one to six ordered steps.");
   if (["type", "direction", "depth", "target"].some((key) => args[key] !== undefined))
     invalid("Use steps to specify the exact walk.");
-  return args.steps.map((value) => step(record(value)));
+  return args.steps.map((value) => traversalStep(record(value)));
 }
 
 export function walk(db: Store, args: Args) {
@@ -118,7 +118,7 @@ function pathTo(start: string, search: Search) {
 }
 
 export function traverse(db: Store, args: Args) {
-  const rule = step(args);
+  const rule = traversalStep(args);
   const depth = integer(args.depth ?? 2, 1, 6, "depth");
   const search =
     args.target === undefined

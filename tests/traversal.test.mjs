@@ -270,3 +270,87 @@ await test("path pages preserve a sparse prefix and resume past a branching pare
   assert.equal(first.work + rest.work, all.work);
   assert.equal(rest.next, null);
 });
+
+await test("path pages check each distinct endpoint at the evidence revision", async () => {
+  const name = graph + "-coverage";
+  const check = { type: "OWNS", direction: "in" };
+  const args = { id: "root", steps: [{ type: "USES" }], check };
+  ok(
+    await call(name, "transact", {
+      requestId: "seed",
+      operations: [
+        ...["root", "a", "b", "c", "team"].map(put),
+        link("1", "root", "a"),
+        link("2", "root", "a"),
+        link("3", "root", "b"),
+        link("4", "root", "c"),
+        edge("a-out", "a", "team", "OWNS"),
+        edge("b-in", "team", "b", "OWNS"),
+        edge("b-in-2", "team", "b", "OWNS"),
+      ],
+    }),
+  );
+  const reader = ok(await call(name, "issueKey", { role: "read", name: "audit" }));
+  const page = (options) => call(name, "pathPage", { ...args, ...options }, reader.token);
+  const first = ok(await page({ limit: 3 }));
+  assert.deepEqual(first.unconnected, ["a"]);
+  assert.deepEqual(
+    first.items.map((item) => item.edges[0]),
+    ["1", "2", "3"],
+  );
+  const more = { after: first.next, revision: first.revision };
+  assert.deepEqual(ok(await page(more)).unconnected, ["c"]);
+  assert.equal((await page({ ...more, check: { type: "OWNS" } })).status, 400);
+  assert.equal((await page({ ...more, check: undefined })).status, 400);
+  assert.equal((await page({ check: { type: "OWNS", direction: "both" } })).status, 400);
+  assert.equal((await page({ check: {} })).status, 400);
+  const plain = ok(await page({ check: undefined }));
+  assert.equal("unconnected" in plain, false);
+  const outbound = ok(await page({ check: { type: "OWNS" } }));
+  assert.deepEqual(outbound.unconnected, ["b", "c"]);
+  assert.deepEqual(outbound.items, plain.items);
+  assert.equal(outbound.work, plain.work);
+  const empty = ok(await page({ steps: [...args.steps, { type: "MISSING" }], budget: 1 }));
+  assert.deepEqual(empty.unconnected, []);
+  assert.ok(empty.next);
+  ok(
+    await call(name, "transact", {
+      requestId: "assignment",
+      operations: [edge("c-in", "team", "c", "OWNS")],
+    }),
+  );
+  assert.equal((await page(more)).status, 409);
+  assert.deepEqual(ok(await page({})).unconnected, ["a"]);
+});
+
+await test("endpoint checks span several SQL batches without changing page order", async () => {
+  const name = graph + "-coverage-batches";
+  const ids = Array.from({ length: 201 }, (_, i) => "v" + String(i).padStart(3, "0"));
+  const operations = [
+    put("root"),
+    ...ids.map(put),
+    ...ids.map((key) => link(key, "root", key)),
+    ...ids.filter((_, i) => i % 2).map((key) => edge("owns-" + key, key, "root", "OWNED_BY")),
+  ];
+  for (let i = 0; i < operations.length; i += 128)
+    ok(
+      await call(name, "transact", {
+        requestId: "seed-" + i,
+        operations: operations.slice(i, i + 128),
+      }),
+    );
+  const result = ok(
+    await call(name, "pathPage", {
+      id: "root",
+      steps: [{ type: "USES" }],
+      limit: 1024,
+      check: { type: "OWNED_BY" },
+    }),
+  );
+  assert.deepEqual(
+    result.unconnected,
+    ids.filter((_, i) => i % 2 === 0),
+  );
+  assert.equal(result.items.length, ids.length);
+  assert.equal(result.next, null);
+});

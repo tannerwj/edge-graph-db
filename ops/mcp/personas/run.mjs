@@ -8,8 +8,9 @@ import { local, hosted } from "../verify-runtime.mjs";
 import { affected, packageId, records, releaseId, services } from "./inventory.mjs";
 
 const mode = process.argv[2];
-assert.ok(["baseline", "batch", "improved"].includes(mode));
+assert.ok(["baseline", "batch", "improved", "impact"].includes(mode));
 const improved = mode !== "baseline";
+const inline = mode === "impact";
 const env = process.env.MCP_PERSONA_STAGING
   ? await hosted(process.env.MCP_PERSONA_STAGING)
   : await local();
@@ -70,69 +71,92 @@ async function pages(call, name, args, visit) {
     ).result;
     if (revision !== undefined) assert.equal(value.revision, revision);
     revision = value.revision;
-    visit(value.items);
+    visit(value.items, value);
     after = value.next;
   } while (after !== null);
   return revision;
 }
+async function checkOwners(call, ids, revision) {
+  const missing = new Set();
+  for (let i = 0; i < ids.length; i += 64) {
+    const result = (
+      await call("relationship_presence", {
+        ids: ids.slice(i, i + 64),
+        type: "OWNED_BY",
+        revision,
+      })
+    ).result;
+    for (const item of result.items) {
+      assert.notEqual(item.state, "missing");
+      if (item.state === "unconnected") missing.add(item.id);
+    }
+  }
+  return missing;
+}
+
 async function incident(client) {
   const { call, counts } = measure(client);
-  const evidence = new Set(),
-    owned = new Set();
+  const evidence = [];
+  const serviceIds = new Set();
+  let missing = new Set();
   if (!improved) await call("walk", { id: packageId, steps, budget: 512 }, "budget");
-  const rev = await pages(
+  const revision = await pages(
     call,
     "path_page",
-    { id: packageId, steps, limit: mode === "improved" ? 96 : 32 },
-    (paths) => {
-      for (const p of paths) evidence.add(JSON.stringify([p.vertices, p.edges]));
+    {
+      id: packageId,
+      steps,
+      limit: inline || mode === "improved" ? 96 : 32,
+      ...(inline ? { check: { type: "OWNED_BY" } } : {}),
+    },
+    (paths, page) => {
+      for (const path of paths) {
+        evidence.push(JSON.stringify([path.vertices, path.edges]));
+        serviceIds.add(path.vertices[1]);
+      }
+      if (inline) {
+        const endpoints = new Set(paths.map((path) => path.vertices[1]));
+        assert.equal(new Set(page.unconnected).size, page.unconnected.length);
+        for (const id of page.unconnected) {
+          assert.ok(endpoints.has(id));
+          missing.add(id);
+        }
+      }
     },
   );
   const expected = services.filter((s) => affected.has(s.id));
-  assert.deepEqual(
-    evidence,
-    new Set(
-      expected.flatMap((s) =>
-        s.deployments.map((slot) =>
-          JSON.stringify([
-            [s.prod, s.id],
-            [s.prod + "." + packageId, s.id + "." + slot],
-          ]),
-        ),
-      ),
+  const expectedPaths = expected.flatMap((s) =>
+    s.deployments.map((slot) =>
+      JSON.stringify([
+        [s.prod, s.id],
+        [s.prod + "." + packageId, s.id + "." + slot],
+      ]),
     ),
   );
-  if (improved) {
-    const serviceIds = [...new Set([...evidence].map((p) => JSON.parse(p)[0][1]))];
-    for (let i = 0; i < serviceIds.length; i += 64) {
-      const result = (
-        await call("relationship_presence", {
-          ids: serviceIds.slice(i, i + 64),
-          type: "OWNED_BY",
-          revision: rev,
-        })
-      ).result;
-      for (const item of result.items) {
-        assert.notEqual(item.state, "missing");
-        if (item.state === "connected") owned.add(item.id);
-      }
-    }
-  } else {
+  assert.equal(evidence.length, expectedPaths.length);
+  assert.deepEqual(new Set(evidence), new Set(expectedPaths));
+  assert.deepEqual(serviceIds, new Set(expected.map((s) => s.id)));
+  if (!improved) {
+    const owned = new Set();
     await pages(
       call,
       "path_page",
-      { id: packageId, steps: [...steps, { type: "OWNED_BY" }], revision: rev, limit: 32 },
+      { id: packageId, steps: [...steps, { type: "OWNED_BY" }], revision, limit: 32 },
       (paths) => {
         for (const p of paths) owned.add(p.vertices[1]);
       },
     );
+    missing = new Set([...serviceIds].filter((id) => !owned.has(id)));
+  } else if (!inline) {
+    missing = await checkOwners(call, [...serviceIds], revision);
   }
-  assert.deepEqual(owned, new Set(expected.filter((s) => s.owners.length).map((s) => s.id)));
+  assert.deepEqual(missing, new Set(expected.filter((s) => !s.owners.length).map((s) => s.id)));
+  if (inline) assert.equal(counts.calls, Math.ceil(expectedPaths.length / 96));
   return {
     ...counts,
-    evidence: evidence.size,
-    affected: expected.length,
-    missingOwners: expected.length - owned.size,
+    evidence: evidence.length,
+    affected: serviceIds.size,
+    missingOwners: missing.size,
   };
 }
 async function audit(client) {
@@ -231,9 +255,11 @@ try {
   const catalog = (await reader.listTools()).tools.map((t) => t.name);
   assert.ok(!catalog.includes("apply_transaction"));
   assert.ok((await reader.readResource({ uri: "edgegraph://graph/guide" })).contents.length);
-  if (mode === "improved") {
+  if (mode === "improved" || inline) {
     const prompt = await reader.getPrompt({ name: "investigate_impact" });
-    assert.ok(prompt.messages[0].content.text.includes("relationship_presence"));
+    assert.ok(
+      prompt.messages[0].content.text.includes(inline ? "unconnected" : "relationship_presence"),
+    );
     const back = { type: "RUNS_PROD", direction: "out" };
     const deep = [...steps, back, steps[1], back, steps[1]];
     const response = await measure(reader).call("path_page", {

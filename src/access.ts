@@ -1,18 +1,15 @@
 import { deny } from "./auth";
-import { id, invalid } from "./input";
+import { requiredAccess } from "./operations";
+import { Fault, id, invalid } from "./input";
 import { Store } from "./store";
 
 export function authorize(db: Store, principal: string, op: string) {
   if (principal === "owner") return "owner";
   const grant = db.run("SELECT role FROM grants WHERE id=?", principal)[0];
-  if (!grant || ["issueKey", "revokeKey", "keys"].includes(op)) deny();
-  if (
-    ["preview", "transact", "beginBackup", "backupStatus", "backupPage", "endBackup"].includes(
-      op,
-    ) &&
-    grant.role !== "write"
-  )
-    deny();
+  if (!grant || (grant.role !== "read" && grant.role !== "write")) deny();
+  const access = requiredAccess(op);
+  if (!access) throw new Fault(404, "unknown_operation", "Unknown graph operation.");
+  if (access === "owner" || (access === "write" && grant.role !== "write")) deny();
   return grant.role;
 }
 export function issue(db: Store, a: Record<string, unknown>) {
